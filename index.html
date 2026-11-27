@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1720"><link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png"><title>Mails en voiture</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0f1720;color:#eef3f8;font:18px/1.4 system-ui,sans-serif;padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom)}
+header{display:flex;gap:8px;align-items:center;padding:10px 0}#chips{flex:1;display:flex;gap:8px;overflow-x:auto}
+button{font:inherit;background:#1f2d3d;color:inherit;border:0;border-radius:14px;padding:14px;min-height:56px}
+.chip{border-radius:99px;min-height:44px;padding:8px 16px;white-space:nowrap}.chip.on{background:#f2b134;color:#0f1720;font-weight:700}
+.card{background:#18222e;border-radius:18px;padding:16px;margin:8px 0}.card h2{margin:.2em 0}.ex{color:#9fb0c3}
+.ctl{display:grid;grid-template-columns:1fr 2fr 1fr;gap:10px;margin:10px 0}.ctl button{min-height:96px;font-size:36px}.play{background:#f2b134;color:#0f1720}
+.ctl2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.big{width:100%;margin:6px 0;min-height:72px;font-weight:600}.rec{background:#c0392b}
+input,textarea,select{width:100%;font:inherit;background:#18222e;color:inherit;border:1px solid #2c3e52;border-radius:10px;padding:12px;margin:6px 0}
+label{display:block;margin:10px 0}.row{display:flex;gap:10px;align-items:center}.row input{width:auto}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));background:#f2b134;color:#0f1720;padding:14px;border-radius:12px;font-weight:600}
+</style></head><body>
+<header><div id="chips"></div><button data-a="gear" aria-label="Réglages">⚙</button></header>
+<main id="main"></main><div id="toast" hidden></div>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script>
+const $=s=>document.querySelector(s),LS='mv',SC='https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose';
+let cfg=Object.assign({cid:'',accts:[],rate:1,voice:'',hands:false},JSON.parse(localStorage[LS]||'{}')),T={},cur=0,list=[],i=0,full=false,playing=false,gen=0,comp,dictating=false,rec,lr,wl,msg='';
+let view=cfg.cid&&cfg.accts.length?'mail':'set';
+const S=speechSynthesis,SR=window.SpeechRecognition||window.webkitSpeechRecognition,persist=()=>localStorage[LS]=JSON.stringify(cfg);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),nm=e=>e.split('@')[0],ad=s=>(s.match(/<([^>]+)>/)||[0,s])[1].trim();
+const fr=()=>S.getVoices().filter(v=>/^fr/i.test(v.lang));
+const best=()=>{const f=fr();return f.find(v=>v.name===cfg.voice)||f.find(v=>/natural|neural|online|enhanced|premium/i.test(v.name))||f.find(v=>/google/i.test(v.name))||f[0]};
+S.onvoiceschanged=()=>view=='set'&&render();
+function toast(t){const d=$('#toast');d.textContent=t;d.hidden=false;setTimeout(()=>d.hidden=true,4500)}
+
+/* Connexion Google (jeton valable 1 h, à renouveler d’un appui) */
+const tok=e=>new Promise((ok,ko)=>{const c=T[e];if(c&&c.exp>Date.now()+60000)return ok(c.t);
+ google.accounts.oauth2.initTokenClient({client_id:cfg.cid,scope:SC,login_hint:e,
+  callback:r=>r.access_token?(T[e]={t:r.access_token,exp:Date.now()+r.expires_in*1000},ok(r.access_token)):ko(r.error),
+  error_callback:x=>ko(x.type||'popup')}).requestAccessToken({prompt:''})});
+const api=async(e,p,o={})=>{const r=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+p,Object.assign({headers:{Authorization:'Bearer '+await tok(e),'Content-Type':'application/json'}},o));if(!r.ok)throw r.status;return r.json()};
+
+/* Lecture des mails */
+const dec=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)));
+function strip(h){const d=new DOMParser().parseFromString(h,'text/html');d.querySelectorAll('style,script').forEach(n=>n.remove());return d.body.textContent}
+function body(p){if(p.mimeType=='text/plain'&&p.body.data)return dec(p.body.data);for(const x of p.parts||[]){const b=body(x);if(b)return b}return p.mimeType=='text/html'&&p.body.data?strip(dec(p.body.data)):''}
+const clean=t=>t.split(/\r?\n/).filter(l=>!/^>/.test(l)).join('\n').split(/\n(?:Le .{5,200}a écrit|On .{5,200}wrote|-----Original)/)[0].replace(/https?:\/\/\S+/g,'lien').replace(/\s+/g,' ').trim();
+function parse(m){const h=n=>(m.payload.headers.find(x=>x.name.toLowerCase()==n)||{}).value||'',f=h('from');
+ return{tid:m.threadId,subj:h('subject')||'(sans objet)',name:f.replace(/<.*>/,'').replace(/"/g,'').trim()||ad(f),addr:ad(h('reply-to')||f),mid:h('message-id'),refs:h('references'),txt:clean(body(m.payload)||m.snippet||'')}}
+async function load(){const e=cfg.accts[cur];msg='Chargement…';render();
+ try{const r=await api(e,'messages?q='+encodeURIComponent('in:inbox is:unread')+'&maxResults=15');
+  list=await Promise.all((r.messages||[]).map(x=>api(e,'messages/'+x.id+'?format=full').then(parse)));i=0;msg=''}
+ catch(x){msg='Connexion impossible ('+x+'). Appuyez sur Connecter.';list=[]}render()}
+
+/* Voix : lecture */
+function say(t,end){S.cancel();const id=++gen,q=t.match(/.{1,180}(?:\s|$)/g)||[];let k=0;
+ (function n(){if(id!==gen)return;if(k>=q.length){end&&end();return}const u=new SpeechSynthesisUtterance(q[k++]),v=best();u.lang='fr-FR';if(v)u.voice=v;u.rate=cfg.rate;u.onend=n;u.onerror=n;S.speak(u)})()}
+async function lock(){try{wl=await navigator.wakeLock.request('screen')}catch{}}
+function stop(){gen++;S.cancel();playing=false;try{lr&&lr.abort()}catch{};try{wl&&wl.release()}catch{};if(view=='mail')render()}
+function read(){const x=list[i];if(!x)return;playing=true;lock();render();
+ say(`Message ${i+1} sur ${list.length}. De ${x.name}. Objet : ${x.subj}. ${full?x.txt:x.txt.slice(0,1200)}`,()=>{playing=false;render();if(cfg.hands)ask();else try{wl.release()}catch{}})}
+function nx(d){const n=i+d;if(n<0||n>=list.length)return say(d>0?'Dernier message.':'Premier message.');i=n;full=false;read()}
+
+/* Commandes vocales (mode mains libres) */
+function ask(){say('Suivant, répondre, ou répéter ?',()=>{lr=new SR();lr.lang='fr-FR';lr.onresult=e=>cmd(e.results[0][0].transcript.toLowerCase());try{lr.start()}catch{}})}
+function cmd(t){if(/suiv|prochain/.test(t))nx(1);else if(/pr[ée]c[ée]d/.test(t))nx(-1);else if(/r[ée]p[ée]t|relis|relire/.test(t))read();else if(/r[ée]pon/.test(t))reply();else if(/tout|suite/.test(t)){full=true;read()}else if(/stop|arr[êe]t|fini/.test(t))stop();else ask()}
+
+/* Dictée et brouillon */
+const punct=t=>t.replace(/ ?(point à la ligne|à la ligne)/gi,m=>/point/i.test(m)?'.\n':'\n').replace(/ ?point d’?'?interrogation/gi,' ?').replace(/ ?point d’?'?exclamation/gi,' !').replace(/ ?virgule/gi,',').replace(/ ?point final/gi,'.').replace(/\s+point\s*$/i,'.');
+function sync(){if(view=='comp'&&$('#bo')){comp.to=$('#to').value;comp.subj=$('#su').value;comp.body=$('#bo').value}}
+function reply(){stop();const x=list[i];if(!x)return;comp={k:cur,to:x.addr,subj:/^re:/i.test(x.subj)?x.subj:'Re: '+x.subj,body:'',tid:x.tid,irt:x.mid,refs:(x.refs+' '+x.mid).trim()};view='comp';render();say('Dictez votre réponse. Dites : enregistre le brouillon, pour terminer.',dict)}
+function dict(){if(dictating)return stopDict();if(!SR)return toast('Dictée non disponible sur ce navigateur');stop();dictating=true;rec=new SR();rec.lang='fr-FR';rec.continuous=true;
+ rec.onresult=e=>{for(let k=e.resultIndex;k<e.results.length;k++){const R=e.results[k];if(!R.isFinal)continue;let t=R[0].transcript;
+  const q=/\s*(enregistre(r)?( le)? brouillon|c['’]est termin[ée]|fin de (la )?dict[ée]e)\s*$/i,z=q.test(t);t=punct(t.replace(q,'').trim());
+  const b=$('#bo');if(b&&t)b.value+=(b.value&&!/\s$/.test(b.value)?' ':'')+t;if(z){stopDict();return draft()}}};
+ rec.onend=()=>{if(dictating)try{rec.start()}catch{}};rec.start();render()}
+function stopDict(){dictating=false;try{rec&&rec.stop()}catch{};if(view=='comp')render()}
+async function draft(){sync();const c=comp,e=cfg.accts[c.k],b=s=>btoa(unescape(encodeURIComponent(s)));
+ const hd=['To: '+c.to,'Subject: =?UTF-8?B?'+b(c.subj)+'?=','MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64'];
+ if(c.irt)hd.push('In-Reply-To: '+c.irt,'References: '+c.refs);
+ const raw=btoa(hd.join('\r\n')+'\r\n\r\n'+b(c.body).replace(/.{76}/g,'$&\r\n')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+ try{await api(e,'drafts',{method:'POST',body:JSON.stringify({message:{raw,threadId:c.tid}})});view='mail';render();toast('Brouillon enregistré dans '+e);say('Brouillon enregistré.',()=>cfg.hands&&list[i]&&ask())}
+ catch(x){toast('Échec ('+x+'). Appuyez sur Enregistrer pour reconnecter le compte.')}}
+
+/* Écrans */
+function render(){sync();const m=$('#main'),c=cfg.accts;
+ $('#chips').innerHTML=view=='mail'?c.map((e,k)=>`<button class="chip${k==cur?' on':''}" data-a="acct" data-v="${k}">${esc(nm(e))}</button>`).join(''):'';
+ if(view=='set')return m.innerHTML=`<h2>Réglages</h2>
+<label>Client ID Google<input id="cid" value="${esc(cfg.cid)}" autocapitalize="off"></label>
+<label>Adresses Gmail (une par ligne, 3 maximum)<textarea id="ac" rows="3" autocapitalize="off">${esc(c.join('\n'))}</textarea></label>
+<label>Voix<select id="vo">${fr().map(v=>`<option${best()&&v.name==best().name?' selected':''}>${esc(v.name)}</option>`).join('')}</select></label>
+<label>Vitesse<select id="ra">${[.9,1,1.15,1.3,1.5].map(r=>`<option${r==cfg.rate?' selected':''}>${r}</option>`).join('')}</select></label>
+<label class="row"><input type="checkbox" id="ha"${cfg.hands?' checked':''}> Mains libres : après chaque mail, je demande « suivant, répondre ou répéter ? »</label>
+<button class="big" data-a="saveset">Enregistrer</button>`;
+ if(view=='comp')return m.innerHTML=`<h2>${comp.tid?'Réponse':'Nouveau mail'} · ${esc(nm(c[comp.k]))}</h2>
+<input id="to" placeholder="À" value="${esc(comp.to)}" autocapitalize="off"><input id="su" placeholder="Objet" value="${esc(comp.subj)}">
+<textarea id="bo" rows="8" placeholder="Corps du mail">${esc(comp.body)}</textarea>
+<button class="big${dictating?' rec':''}" data-a="dict">${dictating?'⏹ Arrêter la dictée':'🎤 Dicter'}</button>
+<button class="big" data-a="draft">💾 Enregistrer en brouillon</button><button class="big" data-a="back">Annuler</button>`;
+ const ok=T[c[cur]]&&T[c[cur]].exp>Date.now(),x=list[i];
+ if(!ok)return m.innerHTML=`<p>${esc(msg)||'Compte non connecté.'}</p><button class="big" data-a="conn">Connecter ${esc(c[cur])}</button>`;
+ m.innerHTML=(x?`<div class="card"><small>${i+1} / ${list.length}</small><h2>${esc(x.subj)}</h2><p><b>${esc(x.name)}</b></p><p class="ex">${esc(x.txt.slice(0,280))}</p></div>
+<div class="ctl"><button data-a="prev">⏮</button><button class="play" data-a="play">${playing?'⏹':'▶'}</button><button data-a="next">⏭</button></div>
+<div class="ctl2"><button data-a="reply">↩ Répondre</button><button data-a="all">Tout lire</button></div>`:`<p>${esc(msg)||'Aucun message non lu.'}</p>`)
+ +`<div class="ctl2"><button data-a="new">✎ Nouveau</button><button data-a="refresh">↻ Actualiser</button></div>`}
+const A={
+ acct:k=>{stop();cur=+k;list=[];i=0;msg='';render();T[cfg.accts[cur]]&&load()},
+ conn:()=>load(),refresh:()=>load(),play:()=>playing?stop():read(),prev:()=>nx(-1),next:()=>nx(1),
+ all:()=>{full=true;read()},reply:()=>reply(),
+ new:()=>{comp={k:cur,to:'',subj:'',body:''};view='comp';render()},
+ dict:()=>dict(),draft:()=>draft(),back:()=>{stopDict();view='mail';render()},
+ gear:()=>{stop();stopDict();view='set';render()},
+ saveset:()=>{cfg.cid=$('#cid').value.trim();cfg.accts=$('#ac').value.split(/\s+/).filter(x=>x.includes('@')).slice(0,3);cfg.voice=$('#vo').value;cfg.rate=+$('#ra').value;cfg.hands=$('#ha').checked;persist();cur=0;view=cfg.cid&&cfg.accts.length?'mail':'set';render()}};
+document.onclick=e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset.v)};
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+render();
+</script></body></html>
