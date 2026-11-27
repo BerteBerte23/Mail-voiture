@@ -5,7 +5,7 @@
 <link rel="icon" href="icon-192.png"><title>Mails en voiture</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0f1720;color:#eef3f8;font:18px/1.4 system-ui,sans-serif;padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom)}
-header{display:flex;gap:8px;align-items:center;padding:10px 0}#chips{flex:1;display:flex;gap:8px;overflow-x:auto}
+header{display:flex;gap:8px;align-items:center;padding:10px 0}#chips{flex:1;display:flex;gap:8px;flex-wrap:wrap}
 button{font:inherit;background:#1f2d3d;color:inherit;border:0;border-radius:14px;padding:14px;min-height:56px}
 .chip{border-radius:99px;min-height:44px;padding:8px 16px;white-space:nowrap}.chip.on{background:#f2b134;color:#0f1720;font-weight:700}
 .card{background:#18222e;border-radius:18px;padding:16px;margin:8px 0}.card h2{margin:.2em 0}.ex{color:#9fb0c3}
@@ -20,15 +20,15 @@ label{display:block;margin:10px 0}.row{display:flex;gap:10px;align-items:center}
 <main id="main"></main><div id="toast" hidden></div>
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script>
-const $=s=>document.querySelector(s),LS='mv',SC='https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose';
-let cfg=Object.assign({cid:'',accts:[],rate:1,voice:'',hands:false},JSON.parse(localStorage[LS]||'{}')),T={},cur=0,list=[],i=0,full=false,playing=false,gen=0,comp,dictating=false,rec,lr,wl,msg='';
+const $=s=>document.querySelector(s),LS='mv',SC='https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.compose';
+let cfg=Object.assign({cid:'',accts:[],rate:1,voice:'',hands:false},JSON.parse(localStorage[LS]||'{}')),T={},cur=0,list=[],i=0,full=false,playing=false,gen=0,comp,dictating=false,rec,lr,wl,msg='',menu=false,last;
 let view=cfg.cid&&cfg.accts.length?'mail':'set';
 const S=speechSynthesis,SR=window.SpeechRecognition||window.webkitSpeechRecognition,persist=()=>localStorage[LS]=JSON.stringify(cfg);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),nm=e=>e.split('@')[0],ad=s=>(s.match(/<([^>]+)>/)||[0,s])[1].trim();
 const fr=()=>S.getVoices().filter(v=>/^fr/i.test(v.lang));
 const best=()=>{const f=fr();return f.find(v=>v.name===cfg.voice)||f.find(v=>/natural|neural|online|enhanced|premium/i.test(v.name))||f.find(v=>/google/i.test(v.name))||f[0]};
 S.onvoiceschanged=()=>view=='set'&&render();
-function toast(t){const d=$('#toast');d.textContent=t;d.hidden=false;setTimeout(()=>d.hidden=true,4500)}
+function toast(t,u){const d=$('#toast');d.innerHTML=esc(t)+(u?' <button data-a="undo" style="min-height:40px;padding:6px 14px;background:#0f1720;color:#fff">Annuler</button>':'');d.hidden=false;clearTimeout(d.k);d.k=setTimeout(()=>d.hidden=true,u?9000:4500)}
 
 /* Connexion Google (jeton valable 1 h, à renouveler d’un appui) */
 const tok=e=>new Promise((ok,ko)=>{const c=T[e];if(c&&c.exp>Date.now()+60000)return ok(c.t);
@@ -43,7 +43,7 @@ function strip(h){const d=new DOMParser().parseFromString(h,'text/html');d.query
 function body(p){if(p.mimeType=='text/plain'&&p.body.data)return dec(p.body.data);for(const x of p.parts||[]){const b=body(x);if(b)return b}return p.mimeType=='text/html'&&p.body.data?strip(dec(p.body.data)):''}
 const clean=t=>t.split(/\r?\n/).filter(l=>!/^>/.test(l)).join('\n').split(/\n(?:Le .{5,200}a écrit|On .{5,200}wrote|-----Original)/)[0].replace(/https?:\/\/\S+/g,'lien').replace(/\s+/g,' ').trim();
 function parse(m){const h=n=>(m.payload.headers.find(x=>x.name.toLowerCase()==n)||{}).value||'',f=h('from');
- return{tid:m.threadId,subj:h('subject')||'(sans objet)',name:f.replace(/<.*>/,'').replace(/"/g,'').trim()||ad(f),addr:ad(h('reply-to')||f),mid:h('message-id'),refs:h('references'),txt:clean(body(m.payload)||m.snippet||'')}}
+ return{id:m.id,tid:m.threadId,subj:h('subject')||'(sans objet)',name:f.replace(/<.*>/,'').replace(/"/g,'').trim()||ad(f),addr:ad(h('reply-to')||f),mid:h('message-id'),refs:h('references'),txt:clean(body(m.payload)||m.snippet||'')}}
 async function load(){const e=cfg.accts[cur];msg='Chargement…';render();
  try{const r=await api(e,'messages?q='+encodeURIComponent('in:inbox is:unread')+'&maxResults=15');
   list=await Promise.all((r.messages||[]).map(x=>api(e,'messages/'+x.id+'?format=full').then(parse)));i=0;msg=''}
@@ -59,8 +59,8 @@ function read(){const x=list[i];if(!x)return;playing=true;lock();render();
 function nx(d){const n=i+d;if(n<0||n>=list.length)return say(d>0?'Dernier message.':'Premier message.');i=n;full=false;read()}
 
 /* Commandes vocales (mode mains libres) */
-function ask(){say('Suivant, répondre, ou répéter ?',()=>{lr=new SR();lr.lang='fr-FR';lr.onresult=e=>cmd(e.results[0][0].transcript.toLowerCase());try{lr.start()}catch{}})}
-function cmd(t){if(/suiv|prochain/.test(t))nx(1);else if(/pr[ée]c[ée]d/.test(t))nx(-1);else if(/r[ée]p[ée]t|relis|relire/.test(t))read();else if(/r[ée]pon/.test(t))reply();else if(/tout|suite/.test(t)){full=true;read()}else if(/stop|arr[êe]t|fini/.test(t))stop();else ask()}
+function ask(){say('Suivant, répondre, répéter, archiver ou corbeille ?',()=>{lr=new SR();lr.lang='fr-FR';lr.onresult=e=>cmd(e.results[0][0].transcript.toLowerCase());try{lr.start()}catch{}})}
+function cmd(t){if(/corbeille|supprim|poubelle/.test(t))move([],[],true);else if(/archiv/.test(t))move([],['INBOX','UNREAD']);else if(/suiv|prochain/.test(t))nx(1);else if(/pr[ée]c[ée]d/.test(t))nx(-1);else if(/r[ée]p[ée]t|relis|relire/.test(t))read();else if(/r[ée]pon/.test(t))reply();else if(/tout|suite/.test(t)){full=true;read()}else if(/stop|arr[êe]t|fini/.test(t))stop();else ask()}
 
 /* Dictée et brouillon */
 const punct=t=>t.replace(/ ?(point à la ligne|à la ligne)/gi,m=>/point/i.test(m)?'.\n':'\n').replace(/ ?point d’?'?interrogation/gi,' ?').replace(/ ?point d’?'?exclamation/gi,' !').replace(/ ?virgule/gi,',').replace(/ ?point final/gi,'.').replace(/\s+point\s*$/i,'.');
@@ -79,16 +79,31 @@ async function draft(){sync();const c=comp,e=cfg.accts[c.k],b=s=>btoa(unescape(e
  try{await api(e,'drafts',{method:'POST',body:JSON.stringify({message:{raw,threadId:c.tid}})});view='mail';render();toast('Brouillon enregistré dans '+e);say('Brouillon enregistré.',()=>cfg.hands&&list[i]&&ask())}
  catch(x){toast('Échec ('+x+'). Appuyez sur Enregistrer pour reconnecter le compte.')}}
 
+/* Classer, archiver, corbeille (annulable) */
+const L={};
+async function labels(e){if(!L[e]){const r=await api(e,'labels');L[e]=(r.labels||[]).filter(l=>l.type=='user').sort((a,b)=>a.name.localeCompare(b.name))}return L[e]}
+async function labView(){if(!list[i])return;stop();try{await labels(cfg.accts[cur])}catch(z){return toast('Échec ('+z+')')}view='lab';render()}
+async function move(add,rem,trash){const x=list[i];if(!x)return;stop();const e=cfg.accts[cur];
+ try{await api(e,'messages/'+x.id+(trash?'/trash':'/modify'),{method:'POST',body:trash?undefined:JSON.stringify({addLabelIds:add,removeLabelIds:rem})});
+  last={e,x,pos:i,add,rem,trash};list.splice(i,1);i=Math.min(i,list.length-1);full=false;view='mail';render();toast(trash?'Mis à la corbeille':'Classé',1);if(cfg.hands&&list[i])read()}
+ catch(z){toast('Échec ('+z+'). Appuyez sur Connecter si besoin.')}}
+async function undo(){const u=last;if(!u)return;last=null;$('#toast').hidden=true;
+ try{await api(u.e,'messages/'+u.x.id+(u.trash?'/untrash':'/modify'),{method:'POST',body:u.trash?undefined:JSON.stringify({addLabelIds:u.rem,removeLabelIds:u.add})});
+  if(u.e==cfg.accts[cur]){list.splice(u.pos,0,u.x);i=u.pos}view='mail';render();toast('Annulé')}
+ catch(z){toast('Échec ('+z+')')}}
+
 /* Écrans */
 function render(){sync();const m=$('#main'),c=cfg.accts;
- $('#chips').innerHTML=view=='mail'?c.map((e,k)=>`<button class="chip${k==cur?' on':''}" data-a="acct" data-v="${k}">${esc(nm(e))}</button>`).join(''):'';
+ const ch=k=>`<button class="chip${k==cur?' on':''}" data-a="${k==cur?'menu':'acct'}" data-v="${k}">${esc(nm(c[k]))}${k==cur?(menu?' ▴':' ▾'):''}</button>`;
+ $('#chips').innerHTML=view=='mail'?(menu?c.map((e,k)=>ch(k)).join(''):c.length?ch(cur):''):'';
  if(view=='set')return m.innerHTML=`<h2>Réglages</h2>
 <label>Client ID Google<input id="cid" value="${esc(cfg.cid)}" autocapitalize="off"></label>
 <label>Adresses Gmail (une par ligne, 3 maximum)<textarea id="ac" rows="3" autocapitalize="off">${esc(c.join('\n'))}</textarea></label>
 <label>Voix<select id="vo">${fr().map(v=>`<option${best()&&v.name==best().name?' selected':''}>${esc(v.name)}</option>`).join('')}</select></label>
 <label>Vitesse<select id="ra">${[.9,1,1.15,1.3,1.5].map(r=>`<option${r==cfg.rate?' selected':''}>${r}</option>`).join('')}</select></label>
-<label class="row"><input type="checkbox" id="ha"${cfg.hands?' checked':''}> Mains libres : après chaque mail, je demande « suivant, répondre ou répéter ? »</label>
+<label class="row"><input type="checkbox" id="ha"${cfg.hands?' checked':''}> Mains libres : après chaque mail, je demande « suivant, répondre, répéter, archiver ou corbeille ? »</label>
 <button class="big" data-a="saveset">Enregistrer</button>`;
+ if(view=='lab')return m.innerHTML=`<h2>Classer dans…</h2><button class="big" data-a="arch">📥 Archiver seulement</button>`+(L[c[cur]]||[]).map((l,k)=>`<button class="big" data-a="put" data-v="${k}">${esc(l.name)}</button>`).join('')+`<button class="big" data-a="back2">Annuler</button>`;
  if(view=='comp')return m.innerHTML=`<h2>${comp.tid?'Réponse':'Nouveau mail'} · ${esc(nm(c[comp.k]))}</h2>
 <input id="to" placeholder="À" value="${esc(comp.to)}" autocapitalize="off"><input id="su" placeholder="Objet" value="${esc(comp.subj)}">
 <textarea id="bo" rows="8" placeholder="Corps du mail">${esc(comp.body)}</textarea>
@@ -98,12 +113,15 @@ function render(){sync();const m=$('#main'),c=cfg.accts;
  if(!ok)return m.innerHTML=`<p>${esc(msg)||'Compte non connecté.'}</p><button class="big" data-a="conn">Connecter ${esc(c[cur])}</button>`;
  m.innerHTML=(x?`<div class="card"><small>${i+1} / ${list.length}</small><h2>${esc(x.subj)}</h2><p><b>${esc(x.name)}</b></p><p class="ex">${esc(x.txt.slice(0,280))}</p></div>
 <div class="ctl"><button data-a="prev">⏮</button><button class="play" data-a="play">${playing?'⏹':'▶'}</button><button data-a="next">⏭</button></div>
-<div class="ctl2"><button data-a="reply">↩ Répondre</button><button data-a="all">Tout lire</button></div>`:`<p>${esc(msg)||'Aucun message non lu.'}</p>`)
+<div class="ctl2"><button data-a="reply">↩ Répondre</button><button data-a="all">Tout lire</button></div>
+<div class="ctl2"><button data-a="lab">🏷 Classer</button><button data-a="trash">🗑 Corbeille</button></div>`:`<p>${esc(msg)||'Aucun message non lu.'}</p>`)
  +`<div class="ctl2"><button data-a="new">✎ Nouveau</button><button data-a="refresh">↻ Actualiser</button></div>`}
 const A={
- acct:k=>{stop();cur=+k;list=[];i=0;msg='';render();T[cfg.accts[cur]]&&load()},
+ acct:k=>{menu=false;stop();cur=+k;list=[];i=0;msg='';render();T[cfg.accts[cur]]&&load()},
  conn:()=>load(),refresh:()=>load(),play:()=>playing?stop():read(),prev:()=>nx(-1),next:()=>nx(1),
  all:()=>{full=true;read()},reply:()=>reply(),
+ menu:()=>{menu=!menu;render()},lab:()=>labView(),trash:()=>move([],[],true),arch:()=>move([],['INBOX','UNREAD']),
+ put:k=>move([L[cfg.accts[cur]][k].id],['INBOX','UNREAD']),back2:()=>{view='mail';render()},undo:()=>undo(),
  new:()=>{comp={k:cur,to:'',subj:'',body:''};view='comp';render()},
  dict:()=>dict(),draft:()=>draft(),back:()=>{stopDict();view='mail';render()},
  gear:()=>{stop();stopDict();view='set';render()},
