@@ -5,7 +5,7 @@
 <link rel="icon" href="icon-192.png"><title>Mails en voiture</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0f1720;color:#eef3f8;font:18px/1.4 system-ui,sans-serif;padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom)}
-header{display:flex;gap:8px;align-items:center;padding:10px 0}#chips{flex:1;display:flex;gap:8px;flex-wrap:wrap}
+header{display:flex;gap:8px;align-items:flex-start;padding:10px 0}#tools{display:flex;gap:6px}.sq{min-width:46px;min-height:46px;padding:6px;border-radius:12px}.go{background:#2e9e5b;color:#fff}#chips{flex:1;display:flex;gap:8px;flex-wrap:wrap}
 button{font:inherit;background:#1f2d3d;color:inherit;border:0;border-radius:14px;padding:14px;min-height:56px}
 .chip{border-radius:99px;min-height:44px;padding:8px 16px;white-space:nowrap}.chip.on{background:#f2b134;color:#0f1720;font-weight:700}
 .card{background:#18222e;border-radius:18px;padding:16px;margin:8px 0}.card h2{margin:.2em 0}.ex{color:#9fb0c3}
@@ -21,12 +21,12 @@ label{display:block;margin:10px 0}.row{display:flex;gap:10px;align-items:center}
 #txt span{padding:2px 0;border-radius:6px}#txt .now{background:#2a3b4f;color:#fff}#txt .dim{opacity:.45}
 #rd .ctl button{min-height:72px}#rd .ctl2 button{min-height:56px}.c3{grid-template-columns:1fr 1fr 1fr}
 </style></head><body>
-<header><div id="chips"></div><button data-a="gear" aria-label="Réglages">⚙</button></header>
+<header><div id="chips"></div><div id="tools"></div></header>
 <main id="main"></main><div id="toast" hidden></div>
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script>
 const $=s=>document.querySelector(s),LS='mv',SC='https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.compose';
-let cfg=Object.assign({cid:'',accts:[],rate:1,voice:'',hands:false,neural:false,nv:'fr_FR-siwis-medium'},JSON.parse(localStorage[LS]||'{}')),T={},cur=0,list=[],i=0,full=false,playing=false,gen=0,comp,dictating=false,rec,lr,wl,msg='',menu=false,last,rd,aud,tm,neuralFail=0,pre={},said0=0;
+let cfg=Object.assign({cid:'',accts:[],rate:1,voice:'',hands:false,labs:[],neural:false,nv:'fr_FR-siwis-medium'},JSON.parse(localStorage[LS]||'{}')),T=(()=>{try{return JSON.parse(localStorage.mvT||'{}')}catch{return{}}})(),cur=0,list=[],i=0,full=false,playing=false,gen=0,comp,dictating=false,rec,lr,wl,msg='',menu=false,last,rd,aud,tm,neuralFail=0,pre={},said0=0;
 let view=cfg.cid&&cfg.accts.length?'mail':'set';
 const S=speechSynthesis,SR=window.SpeechRecognition||window.webkitSpeechRecognition,persist=()=>localStorage[LS]=JSON.stringify(cfg);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),nm=e=>e.split('@')[0],ad=s=>(s.match(/<([^>]+)>/)||[0,s])[1].trim();
@@ -38,10 +38,19 @@ function toast(t,u){const d=$('#toast');d.innerHTML=esc(t)+(u?' <button data-a="
 /* Connexion Google (jeton valable 1 h, à renouveler d’un appui) */
 const tok=e=>new Promise((ok,ko)=>{const c=T[e];if(c&&c.exp>Date.now()+60000)return ok(c.t);
  google.accounts.oauth2.initTokenClient({client_id:cfg.cid,scope:SC,login_hint:e,
-  callback:r=>r.access_token?(T[e]={t:r.access_token,exp:Date.now()+r.expires_in*1000},ok(r.access_token)):ko(r.error),
+  callback:r=>r.access_token?(T[e]={t:r.access_token,exp:Date.now()+r.expires_in*1000},localStorage.mvT=JSON.stringify(T),ok(r.access_token)):ko(r.error),
   error_callback:x=>ko(x.type||'popup')}).requestAccessToken({prompt:''})});
-const api=async(e,p,o={})=>{const r=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+p,Object.assign({headers:{Authorization:'Bearer '+await tok(e),'Content-Type':'application/json'}},o));if(!r.ok)throw r.status;return r.json()};
+const api=async(e,p,o={})=>{const r=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+p,Object.assign({headers:{Authorization:'Bearer '+await tok(e),'Content-Type':'application/json'}},o));if(r.status==401){delete T[e];localStorage.mvT=JSON.stringify(T);hdr()}if(!r.ok)throw r.status;return r.json()};
 
+const live=e=>T[e]&&T[e].exp>Date.now()+60000,lb=k=>(cfg.labs||[])[k]||nm(cfg.accts[k]||'');
+function hdr(){const c=cfg.accts,m=view=='mail',need=c.some(e=>!live(e)),
+ ch=k=>`<button class="chip${k==cur?' on':''}" data-a="${k==cur?'menu':'acct'}" data-v="${k}">${esc(lb(k))}${k==cur?(menu?' ▴':' ▾'):''}</button>`;
+ $('#chips').innerHTML=m?(menu?c.map((e,k)=>ch(k)).join(''):c.length?ch(cur):''):'';
+ $('#tools').innerHTML=(m&&c.length>1?'<button class="sq" data-a="pa" aria-label="Boîte précédente">◀</button><button class="sq" data-a="na" aria-label="Boîte suivante">▶</button>':'')+(m&&c.length?`<button class="sq${need?' go':''}" data-a="${need?'reco':'refresh'}" aria-label="${need?'Reconnecter':'Actualiser'}">↻</button>`:'')+'<button class="sq" data-a="gear" aria-label="Réglages">⚙</button>'}
+async function reco(){const need=cfg.accts.map((e,k)=>k).filter(k=>!live(cfg.accts[k])).sort((a,b)=>(b==cur)-(a==cur));
+ for(const k of need){try{await tok(cfg.accts[k])}catch(x){toast('Appuyez de nouveau pour reconnecter '+lb(k));break}}
+ hdr();if(live(cfg.accts[cur])&&!list.length)load();else render()}
+function sw(d){const n=cfg.accts.length;if(n>1)A.acct((cur+d+n)%n)}
 /* Lecture des mails */
 const dec=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)));
 function strip(h){const d=new DOMParser().parseFromString(h,'text/html');d.querySelectorAll('style,script').forEach(n=>n.remove());return d.body.textContent}
@@ -117,7 +126,7 @@ async function draft(){sync();const c=comp,e=cfg.accts[c.k],b=s=>btoa(unescape(e
  const hd=['To: '+c.to,'Subject: =?UTF-8?B?'+b(c.subj)+'?=','MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64'];
  if(c.irt)hd.push('In-Reply-To: '+c.irt,'References: '+c.refs);
  const raw=btoa(hd.join('\r\n')+'\r\n\r\n'+b(c.body).replace(/.{76}/g,'$&\r\n')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
- try{await api(e,'drafts',{method:'POST',body:JSON.stringify({message:{raw,threadId:c.tid}})});view='mail';render();toast('Brouillon enregistré dans '+e);say('Brouillon enregistré.',()=>cfg.hands&&list[i]&&ask())}
+ try{await api(e,'drafts',{method:'POST',body:JSON.stringify({message:{raw,threadId:c.tid}})});view='mail';render();toast('Brouillon enregistré dans '+lb(c.k));say('Brouillon enregistré.',()=>cfg.hands&&list[i]&&ask())}
  catch(x){toast('Échec ('+x+'). Appuyez sur Enregistrer pour reconnecter le compte.')}}
 
 /* Classer, archiver, corbeille (annulable) */
@@ -135,11 +144,10 @@ async function undo(){const u=last;if(!u)return;last=null;$('#toast').hidden=tru
 
 /* Écrans */
 function render(){sync();const m=$('#main'),c=cfg.accts;
- const ch=k=>`<button class="chip${k==cur?' on':''}" data-a="${k==cur?'menu':'acct'}" data-v="${k}">${esc(nm(c[k]))}${k==cur?(menu?' ▴':' ▾'):''}</button>`;
- $('#chips').innerHTML=view=='mail'?(menu?c.map((e,k)=>ch(k)).join(''):c.length?ch(cur):''):'';
+ hdr();
  if(view=='set')return m.innerHTML=`<h2>Réglages</h2>
 <label>Client ID Google<input id="cid" value="${esc(cfg.cid)}" autocapitalize="off"></label>
-<label>Adresses Gmail (une par ligne, 3 maximum)<textarea id="ac" rows="3" autocapitalize="off">${esc(c.join('\n'))}</textarea></label>
+<p class="ex">Vos 3 boîtes Gmail : adresse, puis libellé affiché en haut</p>${[0,1,2].map(k=>`<div class="row"><input id="e${k}" style="flex:1" placeholder="Adresse Gmail ${k+1}" value="${esc(c[k]||'')}" autocapitalize="off"><input id="l${k}" style="width:36%" placeholder="Perso, Pro, Foot…" value="${esc((cfg.labs||[])[k]||'')}"></div>`).join('')}
 <label>Voix<select id="vo">${fr().map(v=>`<option${best()&&v.name==best().name?' selected':''}>${esc(v.name)}</option>`).join('')}</select></label>
 <label>Vitesse<select id="ra">${[.9,1,1.15,1.3,1.5].map(r=>`<option${r==cfg.rate?' selected':''}>${r}</option>`).join('')}</select></label>
 <label class="row"><input type="checkbox" id="ne"${cfg.neural?' checked':''}> Voix naturelle (moins robotique)</label>
@@ -147,26 +155,26 @@ function render(){sync();const m=$('#main'),c=cfg.accts;
 <button class="big" data-a="dl">⬇ Télécharger la voix naturelle (une fois, en Wi-Fi)</button><button class="big" data-a="test">🔊 Écouter un exemple</button>
 <label class="row"><input type="checkbox" id="ha\"${cfg.hands?' checked':''}> Mains libres : après chaque mail, je demande « suivant, répondre, répéter, archiver ou corbeille ? »</label>
 <button class="big" data-a="saveset">Enregistrer</button>`;
- if(view=='read'){const x=list[i];if(!x)return A.close();return m.innerHTML=`<div id="rd"><div class="rtop"><button data-a="close">✕</button><small>${i+1} / ${list.length} · ${esc(nm(c[cur]))}</small></div><h2>${esc(x.subj)}</h2><p><b>${esc(x.name)}</b></p>
+ if(view=='read'){const x=list[i];if(!x)return A.close();return m.innerHTML=`<div id="rd"><div class="rtop"><button data-a="close">✕</button><small>${i+1} / ${list.length} · ${esc(lb(cur))}</small></div><h2>${esc(x.subj)}</h2><p><b>${esc(x.name)}</b></p>
 <div id="txt">${rd.ch.map((t,k)=>`<span id="c${k}"${k<rd.n?'':' class="dim"'}>${esc(t)}</span>`).join('')}</div>
 <div class="ctl"><button data-a="prev">⏮</button><button class="play" data-a="play">${playing?'⏹':'▶'}</button><button data-a="next">⏭</button></div>
 <div class="ctl2 c3"><button data-a="reply">↩</button><button data-a="lab">🏷</button><button data-a="trash">🗑</button></div>${rd.n<rd.ch.length?'<button class="big" data-a="all">Lire tout le mail</button>':''}</div>`}
  if(view=='lab')return m.innerHTML=`<h2>Classer dans…</h2><button class="big" data-a="arch">📥 Archiver seulement</button>`+(L[c[cur]]||[]).map((l,k)=>`<button class="big" data-a="put" data-v="${k}">${esc(l.name)}</button>`).join('')+`<button class="big" data-a="back2">Annuler</button>`;
- if(view=='comp')return m.innerHTML=`<h2>${comp.tid?'Réponse':'Nouveau mail'} · ${esc(nm(c[comp.k]))}</h2>
+ if(view=='comp')return m.innerHTML=`<h2>${comp.tid?'Réponse':'Nouveau mail'} · ${esc(lb(comp.k))}</h2>
 <input id="to" placeholder="À" value="${esc(comp.to)}" autocapitalize="off"><input id="su" placeholder="Objet" value="${esc(comp.subj)}">
 <textarea id="bo" rows="8" placeholder="Corps du mail">${esc(comp.body)}</textarea>
 <button class="big${dictating?' rec':''}" data-a="dict">${dictating?'⏹ Arrêter la dictée':'🎤 Dicter'}</button>
 <button class="big" data-a="draft">💾 Enregistrer en brouillon</button><button class="big" data-a="back">Annuler</button>`;
- const ok=T[c[cur]]&&T[c[cur]].exp>Date.now(),x=list[i];
- if(!ok)return m.innerHTML=`<p>${esc(msg)||'Compte non connecté.'}</p><button class="big" data-a="conn">Connecter ${esc(c[cur])}</button>`;
+ const ok=live(c[cur]),x=list[i];
+ if(!ok)return m.innerHTML=`<p>${esc(msg)||'Compte non connecté.'}</p><button class="big" data-a="conn">Connecter ${esc(lb(cur))}</button>`;
  m.innerHTML=(x?`<div class="card"><small>${i+1} / ${list.length}</small><h2>${esc(x.subj)}</h2><p><b>${esc(x.name)}</b></p><p class="ex">${esc(x.txt.slice(0,280))}</p></div>
 <div class="ctl"><button data-a="prev">⏮</button><button class="play" data-a="play">${playing?'⏹':'▶'}</button><button data-a="next">⏭</button></div>
 <div class="ctl2"><button data-a="reply">↩ Répondre</button><button data-a="all">Tout lire</button></div>
 <div class="ctl2"><button data-a="lab">🏷 Classer</button><button data-a="trash">🗑 Corbeille</button></div>`:`<p>${esc(msg)||'Aucun message non lu.'}</p>`)
  +`<div class="ctl2"><button data-a="new">✎ Nouveau</button><button data-a="refresh">↻ Actualiser</button></div>`}
 const A={
- acct:k=>{menu=false;stop();cur=+k;list=[];i=0;msg='';render();T[cfg.accts[cur]]&&load()},
- conn:()=>load(),refresh:()=>load(),play:()=>playing?stop():read(),prev:()=>nx(-1),next:()=>nx(1),
+ acct:k=>{menu=false;stop();cur=+k;list=[];i=0;msg='';render();live(cfg.accts[cur])&&load()},
+ conn:()=>reco(),pa:()=>sw(-1),na:()=>sw(1),reco:()=>reco(),refresh:()=>load(),play:()=>playing?stop():read(),prev:()=>nx(-1),next:()=>nx(1),
  all:()=>{full=true;read()},reply:()=>reply(),
  menu:()=>{menu=!menu;render()},close:()=>{stop();view='mail';render()},
  test:()=>{cfg.neural=$('#ne').checked;cfg.nv=$('#nv').value;cfg.voice=$('#vo').value;cfg.rate=+$('#ra').value;neuralFail=0;say('Bonjour, voici un exemple de voix pour la lecture de vos mails.')},
@@ -175,8 +183,8 @@ const A={
  new:()=>{comp={k:cur,to:'',subj:'',body:''};view='comp';render()},
  dict:()=>dict(),draft:()=>draft(),back:()=>{stopDict();view='mail';render()},
  gear:()=>{stop();stopDict();view='set';render()},
- saveset:()=>{cfg.cid=$('#cid').value.trim();cfg.accts=$('#ac').value.split(/\s+/).filter(x=>x.includes('@')).slice(0,3);cfg.voice=$('#vo').value;cfg.rate=+$('#ra').value;cfg.hands=$('#ha').checked;cfg.neural=$('#ne').checked;cfg.nv=$('#nv').value;neuralFail=0;persist();cur=0;view=cfg.cid&&cfg.accts.length?'mail':'set';render()}};
+ saveset:()=>{cfg.cid=$('#cid').value.trim();{const ac=[],la=[];for(let k=0;k<3;k++){const e=$('#e'+k).value.trim();if(e.includes('@')){ac.push(e);la.push($('#l'+k).value.trim())}}cfg.accts=ac;cfg.labs=la}cfg.voice=$('#vo').value;cfg.rate=+$('#ra').value;cfg.hands=$('#ha').checked;cfg.neural=$('#ne').checked;cfg.nv=$('#nv').value;neuralFail=0;persist();cur=0;view=cfg.cid&&cfg.accts.length?'mail':'set';render()}};
 document.onclick=e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset.v)};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
-render();
+render();document.onvisibilitychange=()=>{if(!document.hidden)hdr()};if(view=='mail'&&cfg.accts.length&&live(cfg.accts[cur]))load();
 </script></body></html>
