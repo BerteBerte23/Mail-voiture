@@ -15,13 +15,18 @@ button{font:inherit;background:#1f2d3d;color:inherit;border:0;border-radius:14px
 input,textarea,select{width:100%;font:inherit;background:#18222e;color:inherit;border:1px solid #2c3e52;border-radius:10px;padding:12px;margin:6px 0}
 label{display:block;margin:10px 0}.row{display:flex;gap:10px;align-items:center}.row input{width:auto}
 #toast{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));background:#f2b134;color:#0f1720;padding:14px;border-radius:12px;font-weight:600}
+#rd{position:fixed;inset:0;z-index:5;background:#0f1720;display:flex;flex-direction:column;padding:calc(8px + env(safe-area-inset-top)) 12px calc(8px + env(safe-area-inset-bottom))}
+#rd h2{margin:.2em 0;font-size:22px}#rd p{margin:0 0 6px}.rtop{display:flex;gap:10px;align-items:center}
+#txt{flex:1;overflow-y:auto;font-size:22px;line-height:1.55;padding:8px 4px}
+#txt span{padding:2px 0;border-radius:6px}#txt .now{background:#2a3b4f;color:#fff}#txt .dim{opacity:.45}
+#rd .ctl button{min-height:72px}#rd .ctl2 button{min-height:56px}.c3{grid-template-columns:1fr 1fr 1fr}
 </style></head><body>
 <header><div id="chips"></div><button data-a="gear" aria-label="Réglages">⚙</button></header>
 <main id="main"></main><div id="toast" hidden></div>
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script>
 const $=s=>document.querySelector(s),LS='mv',SC='https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.compose';
-let cfg=Object.assign({cid:'',accts:[],rate:1,voice:'',hands:false},JSON.parse(localStorage[LS]||'{}')),T={},cur=0,list=[],i=0,full=false,playing=false,gen=0,comp,dictating=false,rec,lr,wl,msg='',menu=false,last;
+let cfg=Object.assign({cid:'',accts:[],rate:1,voice:'',hands:false,neural:false,nv:'fr_FR-siwis-medium'},JSON.parse(localStorage[LS]||'{}')),T={},cur=0,list=[],i=0,full=false,playing=false,gen=0,comp,dictating=false,rec,lr,wl,msg='',menu=false,last,rd,aud,tm,neuralFail=0,pre={};
 let view=cfg.cid&&cfg.accts.length?'mail':'set';
 const S=speechSynthesis,SR=window.SpeechRecognition||window.webkitSpeechRecognition,persist=()=>localStorage[LS]=JSON.stringify(cfg);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),nm=e=>e.split('@')[0],ad=s=>(s.match(/<([^>]+)>/)||[0,s])[1].trim();
@@ -50,12 +55,21 @@ async function load(){const e=cfg.accts[cur];msg='Chargement…';render();
  catch(x){msg='Connexion impossible ('+x+'). Appuyez sur Connecter.';list=[]}render()}
 
 /* Voix : lecture */
-function say(t,end){S.cancel();const id=++gen,q=t.match(/.{1,180}(?:\s|$)/g)||[];let k=0;
- (function n(){if(id!==gen)return;if(k>=q.length){end&&end();return}const u=new SpeechSynthesisUtterance(q[k++]),v=best();u.lang='fr-FR';if(v)u.voice=v;u.rate=cfg.rate;u.onend=n;u.onerror=n;S.speak(u)})()}
+function chunk(t){const s=t.match(/[^.!?]+[.!?]*\s*/g)||[t],o=[];let c='';for(const x of s){if(c&&(c+x).length>170){o.push(c);c=''}c+=x;while(c.length>200){let k=c.lastIndexOf(' ',180);if(k<1)k=180;o.push(c.slice(0,k));c=c.slice(k+1)}}if(c.trim())o.push(c);return o}
+const getTts=()=>tm||(tm=import('https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.4/+esm'));
+const fetchWav=t=>pre[t]||(pre[t]=getTts().then(m=>(m.predict||m.default.predict)({text:t,voiceId:cfg.nv})));
+function speakOne(t,id,nx2){return new Promise(async ok=>{
+ if(cfg.neural&&!neuralFail){try{const w=await fetchWav(t);if(id!==gen)return;if(nx2)fetchWav(nx2).catch(()=>{});aud=new Audio(URL.createObjectURL(w));aud.playbackRate=cfg.rate;aud.onended=()=>ok();aud.onerror=()=>ok();await aud.play();return}catch(e){neuralFail=1;toast('Voix naturelle indisponible : voix du téléphone utilisée')}}
+ if(id!==gen)return;const u=new SpeechSynthesisUtterance(t),v=best();u.lang='fr-FR';if(v)u.voice=v;u.rate=cfg.rate;u.onend=u.onerror=()=>ok();S.speak(u)})}
+function say(t,end,on){S.cancel();try{aud&&aud.pause()}catch{};const id=++gen,q=Array.isArray(t)?t:chunk(t);let k=0;
+ const go=()=>{if(id!==gen)return;if(k>=q.length)return end&&end();const j=k++;on&&on(j);speakOne(q[j],id,q[j+1]).then(go)};go()}
+function hl(k){document.querySelectorAll('#txt .now').forEach(n=>n.classList.remove('now'));const e=$('#c'+k);if(e){e.classList.add('now');e.scrollIntoView({block:'center',behavior:'smooth'})}}
 async function lock(){try{wl=await navigator.wakeLock.request('screen')}catch{}}
-function stop(){gen++;S.cancel();playing=false;try{lr&&lr.abort()}catch{};try{wl&&wl.release()}catch{};if(view=='mail')render()}
-function read(){const x=list[i];if(!x)return;playing=true;lock();render();
- say(`Message ${i+1} sur ${list.length}. De ${x.name}. Objet : ${x.subj}. ${full?x.txt:x.txt.slice(0,1200)}`,()=>{playing=false;render();if(cfg.hands)ask();else try{wl.release()}catch{}})}
+function stop(){gen++;S.cancel();try{aud&&aud.pause()}catch{};playing=false;try{lr&&lr.abort()}catch{};try{wl&&wl.release()}catch{};if(view=='mail'||view=='read')render()}
+function read(){const x=list[i];if(!x)return;for(const k in pre)delete pre[k];
+ const ch=chunk(x.txt);let n=0,l=0;if(full)n=ch.length;else while(n<ch.length&&l<1200)l+=ch[n++].length;
+ rd={ch,n};view='read';playing=true;lock();render();
+ say([`Message ${i+1} sur ${list.length}. De ${x.name}. Objet : ${x.subj}.`,...ch.slice(0,n)],()=>{playing=false;render();if(cfg.hands)ask();else try{wl.release()}catch{}},k=>k&&hl(k-1))}
 function nx(d){const n=i+d;if(n<0||n>=list.length)return say(d>0?'Dernier message.':'Premier message.');i=n;full=false;read()}
 
 /* Commandes vocales (mode mains libres) */
@@ -101,8 +115,15 @@ function render(){sync();const m=$('#main'),c=cfg.accts;
 <label>Adresses Gmail (une par ligne, 3 maximum)<textarea id="ac" rows="3" autocapitalize="off">${esc(c.join('\n'))}</textarea></label>
 <label>Voix<select id="vo">${fr().map(v=>`<option${best()&&v.name==best().name?' selected':''}>${esc(v.name)}</option>`).join('')}</select></label>
 <label>Vitesse<select id="ra">${[.9,1,1.15,1.3,1.5].map(r=>`<option${r==cfg.rate?' selected':''}>${r}</option>`).join('')}</select></label>
-<label class="row"><input type="checkbox" id="ha"${cfg.hands?' checked':''}> Mains libres : après chaque mail, je demande « suivant, répondre, répéter, archiver ou corbeille ? »</label>
+<label class="row"><input type="checkbox" id="ne"${cfg.neural?' checked':''}> Voix naturelle (moins robotique)</label>
+<label>Voix naturelle<select id="nv">${['fr_FR-siwis-medium','fr_FR-upmc-medium','fr_FR-tom-medium'].map(v=>`<option${v==cfg.nv?' selected':''}>${v}</option>`).join('')}</select></label>
+<button class="big" data-a="dl">⬇ Télécharger la voix naturelle (une fois, en Wi-Fi)</button><button class="big" data-a="test">🔊 Écouter un exemple</button>
+<label class="row"><input type="checkbox" id="ha\"${cfg.hands?' checked':''}> Mains libres : après chaque mail, je demande « suivant, répondre, répéter, archiver ou corbeille ? »</label>
 <button class="big" data-a="saveset">Enregistrer</button>`;
+ if(view=='read'){const x=list[i];if(!x)return A.close();return m.innerHTML=`<div id="rd"><div class="rtop"><button data-a="close">✕</button><small>${i+1} / ${list.length} · ${esc(nm(c[cur]))}</small></div><h2>${esc(x.subj)}</h2><p><b>${esc(x.name)}</b></p>
+<div id="txt">${rd.ch.map((t,k)=>`<span id="c${k}"${k<rd.n?'':' class="dim"'}>${esc(t)}</span>`).join('')}</div>
+<div class="ctl"><button data-a="prev">⏮</button><button class="play" data-a="play">${playing?'⏹':'▶'}</button><button data-a="next">⏭</button></div>
+<div class="ctl2 c3"><button data-a="reply">↩</button><button data-a="lab">🏷</button><button data-a="trash">🗑</button></div>${rd.n<rd.ch.length?'<button class="big" data-a="all">Lire tout le mail</button>':''}</div>`}
  if(view=='lab')return m.innerHTML=`<h2>Classer dans…</h2><button class="big" data-a="arch">📥 Archiver seulement</button>`+(L[c[cur]]||[]).map((l,k)=>`<button class="big" data-a="put" data-v="${k}">${esc(l.name)}</button>`).join('')+`<button class="big" data-a="back2">Annuler</button>`;
  if(view=='comp')return m.innerHTML=`<h2>${comp.tid?'Réponse':'Nouveau mail'} · ${esc(nm(c[comp.k]))}</h2>
 <input id="to" placeholder="À" value="${esc(comp.to)}" autocapitalize="off"><input id="su" placeholder="Objet" value="${esc(comp.subj)}">
@@ -120,12 +141,14 @@ const A={
  acct:k=>{menu=false;stop();cur=+k;list=[];i=0;msg='';render();T[cfg.accts[cur]]&&load()},
  conn:()=>load(),refresh:()=>load(),play:()=>playing?stop():read(),prev:()=>nx(-1),next:()=>nx(1),
  all:()=>{full=true;read()},reply:()=>reply(),
- menu:()=>{menu=!menu;render()},lab:()=>labView(),trash:()=>move([],[],true),arch:()=>move([],['INBOX','UNREAD']),
+ menu:()=>{menu=!menu;render()},close:()=>{stop();view='mail';render()},
+ test:()=>{cfg.neural=$('#ne').checked;cfg.nv=$('#nv').value;cfg.voice=$('#vo').value;cfg.rate=+$('#ra').value;neuralFail=0;say('Bonjour, voici un exemple de voix pour la lecture de vos mails.')},
+ dl:async()=>{cfg.nv=$('#nv').value;try{const m=await getTts();toast('Téléchargement…');await(m.download||m.default.download)(cfg.nv,q=>toast('Voix : '+Math.round(q.loaded*100/q.total)+' %'));toast('Voix prête. Cochez « voix naturelle » puis Enregistrer.')}catch(e){toast('Échec du téléchargement ('+e+')')}},lab:()=>labView(),trash:()=>move([],[],true),arch:()=>move([],['INBOX','UNREAD']),
  put:k=>move([L[cfg.accts[cur]][k].id],['INBOX','UNREAD']),back2:()=>{view='mail';render()},undo:()=>undo(),
  new:()=>{comp={k:cur,to:'',subj:'',body:''};view='comp';render()},
  dict:()=>dict(),draft:()=>draft(),back:()=>{stopDict();view='mail';render()},
  gear:()=>{stop();stopDict();view='set';render()},
- saveset:()=>{cfg.cid=$('#cid').value.trim();cfg.accts=$('#ac').value.split(/\s+/).filter(x=>x.includes('@')).slice(0,3);cfg.voice=$('#vo').value;cfg.rate=+$('#ra').value;cfg.hands=$('#ha').checked;persist();cur=0;view=cfg.cid&&cfg.accts.length?'mail':'set';render()}};
+ saveset:()=>{cfg.cid=$('#cid').value.trim();cfg.accts=$('#ac').value.split(/\s+/).filter(x=>x.includes('@')).slice(0,3);cfg.voice=$('#vo').value;cfg.rate=+$('#ra').value;cfg.hands=$('#ha').checked;cfg.neural=$('#ne').checked;cfg.nv=$('#nv').value;neuralFail=0;persist();cur=0;view=cfg.cid&&cfg.accts.length?'mail':'set';render()}};
 document.onclick=e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset.v)};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 render();
