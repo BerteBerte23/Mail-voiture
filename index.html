@@ -26,7 +26,7 @@ label{display:block;margin:10px 0}.row{display:flex;gap:10px;align-items:center}
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script>
 const $=s=>document.querySelector(s),LS='mv',SC='https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.compose';
-let cfg=Object.assign({cid:'',accts:[],rate:1,voice:'',hands:false,neural:false,nv:'fr_FR-siwis-medium'},JSON.parse(localStorage[LS]||'{}')),T={},cur=0,list=[],i=0,full=false,playing=false,gen=0,comp,dictating=false,rec,lr,wl,msg='',menu=false,last,rd,aud,tm,neuralFail=0,pre={};
+let cfg=Object.assign({cid:'',accts:[],rate:1,voice:'',hands:false,neural:false,nv:'fr_FR-siwis-medium'},JSON.parse(localStorage[LS]||'{}')),T={},cur=0,list=[],i=0,full=false,playing=false,gen=0,comp,dictating=false,rec,lr,wl,msg='',menu=false,last,rd,aud,tm,neuralFail=0,pre={},said0=0;
 let view=cfg.cid&&cfg.accts.length?'mail':'set';
 const S=speechSynthesis,SR=window.SpeechRecognition||window.webkitSpeechRecognition,persist=()=>localStorage[LS]=JSON.stringify(cfg);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),nm=e=>e.split('@')[0],ad=s=>(s.match(/<([^>]+)>/)||[0,s])[1].trim();
@@ -47,11 +47,34 @@ const dec=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g,'+').r
 function strip(h){const d=new DOMParser().parseFromString(h,'text/html');d.querySelectorAll('style,script').forEach(n=>n.remove());return d.body.textContent}
 function body(p){if(p.mimeType=='text/plain'&&p.body.data)return dec(p.body.data);for(const x of p.parts||[]){const b=body(x);if(b)return b}return p.mimeType=='text/html'&&p.body.data?strip(dec(p.body.data)):''}
 const clean=t=>t.split(/\r?\n/).filter(l=>!/^>/.test(l)).join('\n').split(/\n(?:Le .{5,200}a écrit|On .{5,200}wrote|-----Original)/)[0].replace(/https?:\/\/\S+/g,'lien').replace(/\s+/g,' ').trim();
-function parse(m){const h=n=>(m.payload.headers.find(x=>x.name.toLowerCase()==n)||{}).value||'',f=h('from');
- return{id:m.id,tid:m.threadId,subj:h('subject')||'(sans objet)',name:f.replace(/<.*>/,'').replace(/"/g,'').trim()||ad(f),addr:ad(h('reply-to')||f),mid:h('message-id'),refs:h('references'),txt:clean(body(m.payload)||m.snippet||'')}}
+/*N*/
+const J={mon:'lundi',tue:'mardi',wed:'mercredi',thu:'jeudi',fri:'vendredi',sat:'samedi',sun:'dimanche',lun:'lundi',mar:'mardi',mer:'mercredi',jeu:'jeudi',ven:'vendredi',sam:'samedi',dim:'dimanche'},
+MN=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'],
+MO=[/^jan/,/^f[eé]v|^feb/,/^mar/,/^a[pv]r/,/^ma[iy]/,/^jui?n/,/^jui?l/,/^a[ou]/,/^sep/,/^oct/,/^nov/,/^d[eé]c/],
+CUT=/(R[ée]pondre pour|Reply for|Invitation de Google Agenda|Invitation from Google Calendar|Vous recevez cet e-mail|You are receiving this email|Transf[ée]rer cette invitation|Forwarding this invitation|Afficher tous les d[ée]tails|View all event details|Oui\s+Non\s+Peut-[êe]tre)/i;
+const mi=w=>MO.findIndex(x=>x.test(w.toLowerCase())),dj=n=>n==1?'1er':n,
+dt=(wd,d,m,y)=>(wd?J[wd.toLowerCase().slice(0,3)]+' ':'')+dj(+d)+' '+MN[m]+(y?' '+y:''),
+hr=(h,m)=>h+(h>1?' heures':' heure')+(+m?' '+(+m):''),ok=(d,m)=>+m>0&&+m<13&&+d>0&&+d<32;
+function norm(t,cal){return t
+ .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g,cal?'':'adresse e-mail')
+ .replace(/\s*\((?:CET|CEST|UTC[^)]*|GMT[^)]*|PST|PDT|EST|EDT|BST|heure[^)]*)\)/g,'')
+ .replace(/(?:\b(lun(?:di)?|mar(?:di)?|mer(?:credi)?|jeu(?:di)?|ven(?:dredi)?|sam(?:edi)?|dim(?:anche)?)\.?,?\s+)?\b(\d{1,2})(?:er)?\s+(janv|f[ée]vr|mars|avr|mai|juin|juil|ao[uû]t|sept|oct|nov|d[ée]c)[a-zéû]*\.?(?:,?\s+(\d{4}))?/gi,(a,w,d,mo,y)=>dt(w,d,mi(mo),y))
+ .replace(/(?:\b(mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?\.?,?\s+)?\b(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?\b/gi,(a,w,mo,d,y)=>dt(w,d,mi(mo),y))
+ .replace(/\b(20\d\d)-(\d\d)-(\d\d)\b/g,(a,y,m,d)=>ok(d,m)?dt('',d,m-1,y):a)
+ .replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})\b/g,(a,d,m,y)=>ok(d,m)?dt('',d,m-1,y.length==2?'20'+y:y):a)
+ .replace(/\b(\d{1,2})[.-](\d{1,2})[.-](\d{4})\b/g,(a,d,m,y)=>ok(d,m)?dt('',d,m-1,y):a)
+ .replace(/\b(\d{1,2})(?:[:h.](\d{2}))?\s?(am|pm)\b/gi,(a,h,m,pp)=>hr(+h%12+(/pm/i.test(pp)?12:0),m||0))
+ .replace(/\b([01]?\d|2[0-3])[:h]([0-5]\d)\b/g,(a,h,m)=>hr(+h,m))
+ .replace(/\b([01]?\d|2[0-3])\s?h\b/g,(a,h)=>hr(+h,0))
+ .replace(/(heures?(?: \d+)?)\s*[–—-]\s*(?=\d)/g,'$1 à ')
+ .replace(/\s*\(\s*\)/g,'').replace(/\s@\s/g,', ').replace(/\s·\s/g,', ').replace(/(lien\s*){2,}/g,'lien ').replace(/\s+/g,' ').trim()}
+/*E*/
+function parse(m){const h=n=>(m.payload.headers.find(x=>x.name.toLowerCase()==n)||{}).value||'',f=h('from'),sb=h('subject')||'(sans objet)';
+ let b=body(m.payload)||m.snippet||'';const cal=/calendar-notification@google/i.test(f)||/Invitation (?:de|from) Google (?:Agenda|Calendar)/i.test(b)||/^(updated invitation|invitation mise à jour|invitation|accepted|declined|accepté|refusé)\s*:/i.test(sb);if(cal)b=b.split(CUT)[0];
+ return{id:m.id,tid:m.threadId,subj:sb,say:norm(sb,cal),cal,name:f.replace(/<.*>/,'').replace(/"/g,'').trim()||ad(f),addr:ad(h('reply-to')||f),mid:h('message-id'),refs:h('references'),txt:norm(clean(b),cal)}}
 async function load(){const e=cfg.accts[cur];msg='Chargement…';render();
  try{const r=await api(e,'messages?q='+encodeURIComponent('in:inbox is:unread')+'&maxResults=15');
-  list=await Promise.all((r.messages||[]).map(x=>api(e,'messages/'+x.id+'?format=full').then(parse)));i=0;msg=''}
+  list=await Promise.all((r.messages||[]).map(x=>api(e,'messages/'+x.id+'?format=full').then(parse)));i=0;said0=0;msg=''}
  catch(x){msg='Connexion impossible ('+x+'). Appuyez sur Connecter.';list=[]}render()}
 
 /* Voix : lecture */
@@ -66,10 +89,14 @@ function say(t,end,on){S.cancel();try{aud&&aud.pause()}catch{};const id=++gen,q=
 function hl(k){document.querySelectorAll('#txt .now').forEach(n=>n.classList.remove('now'));const e=$('#c'+k);if(e){e.classList.add('now');e.scrollIntoView({block:'center',behavior:'smooth'})}}
 async function lock(){try{wl=await navigator.wakeLock.request('screen')}catch{}}
 function stop(){gen++;S.cancel();try{aud&&aud.pause()}catch{};playing=false;try{lr&&lr.abort()}catch{};try{wl&&wl.release()}catch{};if(view=='mail'||view=='read')render()}
+const ORD=['premier','deuxième','troisième','quatrième','cinquième','sixième','septième','huitième','neuvième','dixième'];
+function intro(x){const n=list.length,pos=n==1?'Le mail':i==n-1?'Le dernier mail':i<10?`Le ${ORD[i]} mail`:`Le mail numéro ${i+1}`;
+ const c=!said0&&n>1?`Vous avez ${n} mails non lus. `:'';said0=1;
+ return c+(x.cal?`${pos} est une invitation Google Agenda de ${x.name}. ${x.say}.`:`${pos} vient de ${x.name}. Objet : ${x.say}.`)}
 function read(){const x=list[i];if(!x)return;for(const k in pre)delete pre[k];
  const ch=chunk(x.txt);let n=0,l=0;if(full)n=ch.length;else while(n<ch.length&&l<1200)l+=ch[n++].length;
  rd={ch,n};view='read';playing=true;lock();render();
- say([`Message ${i+1} sur ${list.length}. De ${x.name}. Objet : ${x.subj}.`,...ch.slice(0,n)],()=>{playing=false;render();if(cfg.hands)ask();else try{wl.release()}catch{}},k=>k&&hl(k-1))}
+ say([intro(x),...ch.slice(0,n)],()=>{playing=false;render();if(cfg.hands)ask();else try{wl.release()}catch{}},k=>k&&hl(k-1))}
 function nx(d){const n=i+d;if(n<0||n>=list.length)return say(d>0?'Dernier message.':'Premier message.');i=n;full=false;read()}
 
 /* Commandes vocales (mode mains libres) */
