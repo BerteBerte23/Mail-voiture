@@ -26,13 +26,16 @@ label{display:block;margin:10px 0}.row{display:flex;gap:10px;align-items:center}
 #rd{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:repeat(6,auto) 1fr;column-gap:20px}
 #rd .rtop,#rd h2,#rd p{grid-column:1/-1}#txt{grid-column:1;grid-row:4/8;min-height:0;font-size:26px}
 #rd .ctl{grid-column:2;grid-row:4}#rd .ctl2{grid-column:2;grid-row:5}#rd .big{grid-column:2;grid-row:6}}
+@keyframes sp{to{transform:rotate(360deg)}}@keyframes dt{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
+.busy::after{content:'';display:inline-block;width:30px;height:30px;border:5px solid #0f1720;border-top-color:transparent;border-radius:50%;animation:sp .8s linear infinite}
+.dots::after{content:'';animation:dt 1.2s steps(4) infinite}
 </style></head><body>
 <header><div id="chips"></div><div id="tools"></div></header>
 <main id="main"></main><div id="toast" hidden></div>
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script>
 const $=s=>document.querySelector(s),LS='mv',SC='https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.compose';
-let cfg=Object.assign({cid:'',accts:[],rate:1,voice:'',hands:false,labs:[],neural:false,nv:'fr_FR-siwis-medium'},JSON.parse(localStorage[LS]||'{}')),T=(()=>{try{return JSON.parse(localStorage.mvT||'{}')}catch{return{}}})(),cur=+localStorage.mvC||0,list=[],i=0,full=false,playing=false,gen=0,comp,dictating=false,rec,lr,wl,msg='',menu=false,last,rd,aud,tm,neuralFail=0,pre={},said0=0;
+let cfg=Object.assign({cid:'',accts:[],rate:1,voice:'',hands:false,labs:[],ai:[],gk:'',gm:'gemini-3.5-flash-lite',fn:'',neural:false,nv:'fr_FR-siwis-medium'},JSON.parse(localStorage[LS]||'{}')),T=(()=>{try{return JSON.parse(localStorage.mvT||'{}')}catch{return{}}})(),cur=+localStorage.mvC||0,list=[],i=0,full=false,playing=false,gen=0,comp,dictating=false,rec,lr,wl,msg='',menu=false,last,rd,aud,tm,neuralFail=0,pre={},said0=0,busy=false,raw=false,sums=null;
 let view=cfg.cid&&cfg.accts.length?'mail':'set';
 const S=speechSynthesis,SR=window.SpeechRecognition||window.webkitSpeechRecognition,persist=()=>localStorage[LS]=JSON.stringify(cfg);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),nm=e=>e.split('@')[0],ad=s=>(s.match(/<([^>]+)>/)||[0,s])[1].trim();
@@ -96,7 +99,7 @@ function parse(m){const h=n=>(m.payload.headers.find(x=>x.name.toLowerCase()==n)
  return{id:m.id,tid:m.threadId,subj:sb,say:norm(sb,cal),cal,name:f.replace(/<.*>/,'').replace(/"/g,'').trim()||ad(f),addr:ad(h('reply-to')||f),mid:h('message-id'),refs:h('references'),txt:norm(clean(b),cal)}}
 async function load(){const e=cfg.accts[cur];msg='Chargement…';render();
  try{const r=await api(e,'messages?q='+encodeURIComponent('in:inbox is:unread')+'&maxResults=15');
-  list=await Promise.all((r.messages||[]).map(x=>api(e,'messages/'+x.id+'?format=full').then(parse)));i=0;said0=0;msg=''}
+  list=await Promise.all((r.messages||[]).map(x=>api(e,'messages/'+x.id+'?format=full').then(parse)));i=0;said0=0;sums=null;msg=''}
  catch(x){msg='Connexion impossible ('+x+'). Appuyez sur Connecter.';list=[]}render()}
 
 /* Voix : lecture */
@@ -104,22 +107,35 @@ function chunk(t){const s=t.match(/[^.!?]+[.!?]*\s*/g)||[t],o=[];let c='';for(co
 const getTts=()=>tm||(tm=import('https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.4/+esm'));
 const fetchWav=t=>pre[t]||(pre[t]=getTts().then(m=>(m.predict||m.default.predict)({text:t,voiceId:cfg.nv})));
 function speakOne(t,id,nx2){return new Promise(async ok=>{
- if(cfg.neural&&!neuralFail){try{const w=await fetchWav(t);if(id!==gen)return;if(nx2)fetchWav(nx2).catch(()=>{});aud=new Audio(URL.createObjectURL(w));aud.playbackRate=cfg.rate;aud.onended=()=>ok();aud.onerror=()=>ok();await aud.play();return}catch(e){neuralFail=1;toast('Voix naturelle indisponible : voix du téléphone utilisée')}}
+ if(cfg.neural&&!neuralFail){try{const pr=fetchWav(t);let d=0;pr.then(()=>d=1,()=>d=1);setTimeout(()=>{if(!d&&id===gen)setBusy(true)},250);const w=await pr;setBusy(false);if(id!==gen)return;if(nx2)fetchWav(nx2).catch(()=>{});aud=new Audio(URL.createObjectURL(w));aud.playbackRate=cfg.rate;aud.onended=()=>ok();aud.onerror=()=>ok();await aud.play();return}catch(e){setBusy(false);neuralFail=1;toast('Voix naturelle indisponible : voix du téléphone utilisée')}}
  if(id!==gen)return;const u=new SpeechSynthesisUtterance(t),v=best();u.lang='fr-FR';if(v)u.voice=v;u.rate=cfg.rate;u.onend=u.onerror=()=>ok();S.speak(u)})}
 function say(t,end,on){S.cancel();try{aud&&aud.pause()}catch{};const id=++gen,q=Array.isArray(t)?t:chunk(t);let k=0;
  const go=()=>{if(id!==gen)return;if(k>=q.length)return end&&end();const j=k++;on&&on(j);speakOne(q[j],id,q[j+1]).then(go)};go()}
 function hl(k){document.querySelectorAll('#txt .now').forEach(n=>n.classList.remove('now'));const e=$('#c'+k);if(e){e.classList.add('now');e.scrollIntoView({block:'center',behavior:'smooth'})}}
 async function lock(){try{wl=await navigator.wakeLock.request('screen')}catch{}}
-function stop(){gen++;S.cancel();try{aud&&aud.pause()}catch{};playing=false;try{lr&&lr.abort()}catch{};try{wl&&wl.release()}catch{};if(view=='mail'||view=='read')render()}
+function stop(){gen++;S.cancel();try{aud&&aud.pause()}catch{};playing=false;busy=false;try{lr&&lr.abort()}catch{};try{wl&&wl.release()}catch{};if(view=='mail'||view=='read')render()}
+function setBusy(b){busy=b;const e=document.querySelector('#rd .play');if(e){e.classList.toggle('busy',b);e.textContent=b?'':(playing?'⏹':'▶')}}
+/* Débrief par IA (Gemini, offre gratuite) */
+async function gem(p){const ms=[cfg.gm,'gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-3.8-flash'].filter((m,k,a)=>m&&a.indexOf(m)==k);let er='?';
+ for(const m of ms){try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent?key='+encodeURIComponent(cfg.gk),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:p}]}],generationConfig:{responseMimeType:'application/json',temperature:.8}})});
+  if(!r.ok){er=r.status;continue}const j=await r.json();return JSON.parse(j.candidates[0].content.parts[0].text)}catch(x){er=x}}throw er}
+function debrief(){const d=list.slice(0,12).map((x,k)=>({n:k+1,de:x.name,objet:x.say,agenda:x.cal,texte:x.txt.slice(0,700)}));
+ return gem(`Tu es un assistant personnel qui fait à l’oral le débrief des mails non lus de ${cfg.fn||'l’utilisateur'}, comme un collègue sympa et naturel. Tutoie-le${cfg.fn?' et appelle-le '+cfg.fn+' une fois, au début':''}. Phrases courtes et parlées, pas de liste, pas de markdown, pas d’émojis, jamais d’adresse e-mail ni de lien. Pour chaque mail, 1 à 3 phrases : qui écrit, ce qu’il veut, ce qu’il y a à faire et pour quand. Dates et heures en toutes lettres (par exemple « lundi premier décembre à dix heures »). Pour une invitation d’agenda : titre, jour, heure, lieu. Pour une pub ou une newsletter : une phrase, en précisant que ce n’est pas important. N’invente rien. Réponds uniquement en JSON : {"intro":"une ou deux phrases d’accroche avec une synthèse globale","mails":["résumé du mail 1","résumé du mail 2"]} avec exactement ${d.length} résumés, dans l’ordre. Mails : ${JSON.stringify(d)}`)}
 const ORD=['premier','deuxième','troisième','quatrième','cinquième','sixième','septième','huitième','neuvième','dixième'];
 function intro(x){const n=list.length,pos=n==1?'Le mail':i==n-1?'Le dernier mail':i<10?`Le ${ORD[i]} mail`:`Le mail numéro ${i+1}`;
  const c=!said0&&n>1?`Vous avez ${n} mails non lus. `:'';said0=1;
  return c+(x.cal?`${pos} est une invitation Google Agenda de ${x.name}. ${x.say}.`:`${pos} vient de ${x.name}. Objet : ${x.say}.`)}
-function read(){const x=list[i];if(!x)return;for(const k in pre)delete pre[k];
- const ch=chunk(x.txt);let n=0,l=0;if(full)n=ch.length;else while(n<ch.length&&l<1200)l+=ch[n++].length;
- rd={ch,n};view='read';playing=true;lock();render();
- say([intro(x),...ch.slice(0,n)],()=>{playing=false;render();if(cfg.hands)ask();else try{wl.release()}catch{}},k=>k&&hl(k-1))}
-function nx(d){const n=i+d;if(n<0||n>=list.length)return say(d>0?'Dernier message.':'Premier message.');i=n;full=false;read()}
+async function read(){const x=list[i];if(!x)return;for(const k in pre)delete pre[k];
+ let sm=null;
+ if(!raw&&cfg.gk&&(cfg.ai||[])[cur]){const g=++gen;view='read';playing=true;rd={ch:[],n:0,ai:1};busy=true;lock();render();
+  if(!sums){try{sums=await debrief()}catch(e){toast('Débrief IA indisponible ('+e+') : lecture normale');sums=0}}
+  busy=false;if(g!==gen)return;sm=sums&&sums.mails&&sums.mails[i]}
+ let ch,n=0,lead;
+ if(sm){ch=chunk(sm);n=ch.length;lead=(said0?'':(sums.intro||'')+' ')+(i==list.length-1&&list.length>1?'Dernier mail.':i<10?ORD[i][0].toUpperCase()+ORD[i].slice(1)+' mail.':'Mail '+(i+1)+'.');said0=1;rd={ch,n,ai:1}}
+ else{ch=chunk(x.txt);let l=0;if(full)n=ch.length;else while(n<ch.length&&l<1200)l+=ch[n++].length;lead=intro(x);rd={ch,n}}
+ const L2=chunk(lead);view='read';playing=true;lock();render();
+ say([...L2,...ch.slice(0,n)],()=>{playing=false;render();if(cfg.hands)ask();else try{wl.release()}catch{}},k=>k>=L2.length&&hl(k-L2.length))}
+function nx(d){const n=i+d;if(n<0||n>=list.length)return say(d>0?'Dernier message.':'Premier message.');i=n;full=false;raw=false;read()}
 
 /* Commandes vocales (mode mains libres) */
 function ask(){say('Suivant, répondre, répéter, archiver ou corbeille ?',()=>{lr=new SR();lr.lang='fr-FR';lr.onresult=e=>cmd(e.results[0][0].transcript.toLowerCase());try{lr.start()}catch{}})}
@@ -148,11 +164,11 @@ async function labels(e){if(!L[e]){const r=await api(e,'labels');L[e]=(r.labels|
 async function labView(){if(!list[i])return;stop();try{await labels(cfg.accts[cur])}catch(z){return toast('Échec ('+z+')')}view='lab';render()}
 async function move(add,rem,trash){const x=list[i];if(!x)return;stop();const e=cfg.accts[cur];
  try{await api(e,'messages/'+x.id+(trash?'/trash':'/modify'),{method:'POST',body:trash?undefined:JSON.stringify({addLabelIds:add,removeLabelIds:rem})});
-  last={e,x,pos:i,add,rem,trash};list.splice(i,1);i=Math.min(i,list.length-1);full=false;view='mail';render();toast(trash?'Mis à la corbeille':'Classé',1);if(cfg.hands&&list[i])read()}
+  last={e,x,pos:i,add,rem,trash,sm:sums&&sums.mails?sums.mails.splice(i,1)[0]:0};list.splice(i,1);i=Math.min(i,list.length-1);full=false;raw=false;view='mail';render();toast(trash?'Mis à la corbeille':'Classé',1);if(cfg.hands&&list[i])read()}
  catch(z){toast('Échec ('+z+'). Appuyez sur Connecter si besoin.')}}
 async function undo(){const u=last;if(!u)return;last=null;$('#toast').hidden=true;
  try{await api(u.e,'messages/'+u.x.id+(u.trash?'/untrash':'/modify'),{method:'POST',body:u.trash?undefined:JSON.stringify({addLabelIds:u.rem,removeLabelIds:u.add})});
-  if(u.e==cfg.accts[cur]){list.splice(u.pos,0,u.x);i=u.pos}view='mail';render();toast('Annulé')}
+  if(u.e==cfg.accts[cur]){list.splice(u.pos,0,u.x);if(sums&&sums.mails)sums.mails.splice(u.pos,0,u.sm);i=u.pos}view='mail';render();toast('Annulé')}
  catch(z){toast('Échec ('+z+')')}}
 
 /* Écrans */
@@ -160,7 +176,11 @@ function render(){sync();const m=$('#main'),c=cfg.accts;
  hdr();
  if(view=='set')return m.innerHTML=`<h2>Réglages</h2>
 <label>Client ID Google<input id="cid" value="${esc(cfg.cid)}" autocapitalize="off"></label>
-<p class="ex">Vos 3 boîtes Gmail : adresse, puis libellé affiché en haut</p>${[0,1,2].map(k=>`<div class="row"><input id="e${k}" style="flex:1" placeholder="Adresse Gmail ${k+1}" value="${esc(c[k]||'')}" autocapitalize="off"><input id="l${k}" style="width:36%" placeholder="Perso, Pro, Foot…" value="${esc((cfg.labs||[])[k]||'')}"></div>`).join('')}
+<p class="ex">Vos 3 boîtes Gmail : adresse, puis libellé affiché en haut</p>${[0,1,2].map(k=>`<div class="row"><input id="e${k}" style="flex:1" placeholder="Adresse Gmail ${k+1}" value="${esc(c[k]||'')}" autocapitalize="off"><input id="l${k}" style="width:36%" placeholder="Perso, Pro, Foot…" value="${esc((cfg.labs||[])[k]||'')}"><label class="row" style="margin:0"><input type="checkbox" id="a${k}"${(cfg.ai||[])[k]?' checked':''}>IA</label></div>`).join('')}
+<p class="ex">Débrief IA : coche « IA » sur les boîtes concernées. Avec l’offre gratuite de Gemini, Google peut exploiter les mails envoyés : évite-la pour la boîte professionnelle.</p>
+<label>Clé Gemini (aistudio.google.com/apikey)<input id="gk" value="${esc(cfg.gk||'')}" autocapitalize="off"></label>
+<label>Modèle Gemini<input id="gm" value="${esc(cfg.gm||'gemini-3.5-flash-lite')}" autocapitalize="off"></label>
+<label>Ton prénom (pour le débrief)<input id="fn" value="${esc(cfg.fn||'')}"></label>
 <p class="ex">À autoriser dans Google Cloud (URI de redirection) :<br><b>${esc(RU)}</b></p>
 <label>Voix<select id="vo">${fr().map(v=>`<option${best()&&v.name==best().name?' selected':''}>${esc(v.name)}</option>`).join('')}</select></label>
 <label>Vitesse<select id="ra">${[.9,1,1.15,1.3,1.5].map(r=>`<option${r==cfg.rate?' selected':''}>${r}</option>`).join('')}</select></label>
@@ -170,9 +190,9 @@ function render(){sync();const m=$('#main'),c=cfg.accts;
 <label class="row"><input type="checkbox" id="ha\"${cfg.hands?' checked':''}> Mains libres : après chaque mail, je demande « suivant, répondre, répéter, archiver ou corbeille ? »</label>
 <button class="big" data-a="saveset">Enregistrer</button>`;
  if(view=='read'){const x=list[i];if(!x)return A.close();return m.innerHTML=`<div id="rd"><div class="rtop"><button data-a="close">✕</button><small>${i+1} / ${list.length} · ${esc(lb(cur))}</small></div><h2>${esc(x.subj)}</h2><p><b>${esc(x.name)}</b></p>
-<div id="txt">${rd.ch.map((t,k)=>`<span id="c${k}"${k<rd.n?'':' class="dim"'}>${esc(t)}</span>`).join('')}</div>
-<div class="ctl"><button data-a="prev">⏮</button><button class="play" data-a="play">${playing?'⏹':'▶'}</button><button data-a="next">⏭</button></div>
-<div class="ctl2 c3"><button data-a="reply">↩</button><button data-a="lab">🏷</button><button data-a="trash">🗑</button></div>${rd.n<rd.ch.length?'<button class="big" data-a="all">Lire tout le mail</button>':''}</div>`}
+<div id="txt">${busy&&!rd.ch.length?'<p class="ex dots">Je prépare ton débrief</p>':rd.ch.map((t,k)=>`<span id="c${k}"${k<rd.n?'':' class="dim"'}>${esc(t)}</span>`).join('')}</div>
+<div class="ctl"><button data-a="prev">⏮</button><button class="play${busy?' busy':''}" data-a="play">${busy?'':playing?'⏹':'▶'}</button><button data-a="next">⏭</button></div>
+<div class="ctl2 c3"><button data-a="reply">↩</button><button data-a="lab">🏷</button><button data-a="trash">🗑</button></div>${rd.ai?'<button class="big" data-a="rawb">📄 Lire le mail complet</button>':rd.n<rd.ch.length?'<button class="big" data-a="all">Lire tout le mail</button>':''}</div>`}
  if(view=='lab')return m.innerHTML=`<h2>Classer dans…</h2><button class="big" data-a="arch">📥 Archiver seulement</button>`+(L[c[cur]]||[]).map((l,k)=>`<button class="big" data-a="put" data-v="${k}">${esc(l.name)}</button>`).join('')+`<button class="big" data-a="back2">Annuler</button>`;
  if(view=='comp')return m.innerHTML=`<h2>${comp.tid?'Réponse':'Nouveau mail'} · ${esc(lb(comp.k))}</h2>
 <input id="to" placeholder="À" value="${esc(comp.to)}" autocapitalize="off"><input id="su" placeholder="Objet" value="${esc(comp.subj)}">
@@ -190,14 +210,14 @@ const A={
  acct:k=>{menu=false;stop();cur=+k;localStorage.mvC=cur;list=[];i=0;msg='';render();live(cfg.accts[cur])&&load()},
  conn:()=>load(),pa:()=>sw(-1),na:()=>sw(1),reco:()=>reco(),refresh:()=>load(),play:()=>playing?stop():read(),prev:()=>nx(-1),next:()=>nx(1),
  all:()=>{full=true;read()},reply:()=>reply(),
- menu:()=>{menu=!menu;render()},close:()=>{stop();view='mail';render()},
+ menu:()=>{menu=!menu;render()},close:()=>{stop();view='mail';render()},rawb:()=>{raw=true;full=true;read()},
  test:()=>{cfg.neural=$('#ne').checked;cfg.nv=$('#nv').value;cfg.voice=$('#vo').value;cfg.rate=+$('#ra').value;neuralFail=0;say('Bonjour, voici un exemple de voix pour la lecture de vos mails.')},
  dl:async()=>{cfg.nv=$('#nv').value;try{const m=await getTts();toast('Téléchargement…');await(m.download||m.default.download)(cfg.nv,q=>toast('Voix : '+Math.round(q.loaded*100/q.total)+' %'));toast('Voix prête. Cochez « voix naturelle » puis Enregistrer.')}catch(e){toast('Échec du téléchargement ('+e+')')}},lab:()=>labView(),trash:()=>move([],[],true),arch:()=>move([],['INBOX','UNREAD']),
  put:k=>move([L[cfg.accts[cur]][k].id],['INBOX','UNREAD']),back2:()=>{view='mail';render()},undo:()=>undo(),
  new:()=>{comp={k:cur,to:'',subj:'',body:''};view='comp';render()},
  dict:()=>dict(),draft:()=>draft(),back:()=>{stopDict();view='mail';render()},
  gear:()=>{stop();stopDict();view='set';render()},
- saveset:()=>{cfg.cid=$('#cid').value.trim();{const ac=[],la=[];for(let k=0;k<3;k++){const e=$('#e'+k).value.trim();if(e.includes('@')){ac.push(e);la.push($('#l'+k).value.trim())}}cfg.accts=ac;cfg.labs=la}cfg.voice=$('#vo').value;cfg.rate=+$('#ra').value;cfg.hands=$('#ha').checked;cfg.neural=$('#ne').checked;cfg.nv=$('#nv').value;neuralFail=0;persist();cur=0;view=cfg.cid&&cfg.accts.length?'mail':'set';render()}};
+ saveset:()=>{cfg.cid=$('#cid').value.trim();{const ac=[],la=[],ia=[];for(let k=0;k<3;k++){const e=$('#e'+k).value.trim();if(e.includes('@')){ac.push(e);la.push($('#l'+k).value.trim());ia.push($('#a'+k).checked)}}cfg.accts=ac;cfg.labs=la;cfg.ai=ia}cfg.voice=$('#vo').value;cfg.rate=+$('#ra').value;cfg.hands=$('#ha').checked;cfg.gk=$('#gk').value.trim();cfg.gm=$('#gm').value.trim()||'gemini-3.5-flash-lite';cfg.fn=$('#fn').value.trim();cfg.neural=$('#ne').checked;cfg.nv=$('#nv').value;neuralFail=0;persist();cur=0;view=cfg.cid&&cfg.accts.length?'mail':'set';render()}};
 document.onclick=e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset.v)};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 (async()=>{if(await back())return;if(cur>=cfg.accts.length)cur=0;render();document.onvisibilitychange=()=>{if(!document.hidden)hdr()};if(errMsg)toast(errMsg);if(view=='mail'&&cfg.accts.length&&live(cfg.accts[cur]))load()})();
