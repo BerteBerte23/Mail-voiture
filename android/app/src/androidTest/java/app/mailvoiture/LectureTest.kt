@@ -1,0 +1,44 @@
+package app.mailvoiture
+
+import android.content.ComponentName
+import androidx.media3.common.MediaItem
+import androidx.media3.session.MediaBrowser
+import androidx.media3.session.SessionToken
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.concurrent.TimeUnit
+
+/** Lecture réelle, avec la voix du téléphone et de faux mails. */
+@RunWith(AndroidJUnit4::class)
+class LectureTest {
+    private val ins = InstrumentationRegistry.getInstrumentation()
+
+    @Test fun lesMailsSontLusLUnApresLAutre() {
+        val ctx = ins.targetContext
+        val r = Reglages(ctx)
+        val avant = r.boites
+        r.boites = listOf(Boite("a@x.fr", "Pro", false))
+        CarService.courrier = { object : Courrier {
+            override fun nonLus(email: String) = listOf("1", "2").map { Mail(it, "Objet $it", "Objet $it", false, "Paul", "Bonjour, ceci est le mail $it.") }
+            override fun archive(email: String, id: String) {}
+            override fun corbeille(email: String, id: String) {}
+        } }
+        val b = MediaBrowser.Builder(ctx, SessionToken(ctx, ComponentName(ctx, CarService::class.java)))
+            .setApplicationLooper(ctx.mainLooper).buildAsync().get(60, TimeUnit.SECONDS)
+        fun <T> lis(f: () -> T): T { var v: T? = null; ins.runOnMainSync { v = f() }; @Suppress("UNCHECKED_CAST") return v as T }
+        fun jusqua(quoi: String, f: () -> Boolean) {
+            val fin = System.currentTimeMillis() + 180_000
+            while (System.currentTimeMillis() < fin) { if (lis(f)) return; Thread.sleep(200) }
+            fail("$quoi ; état ${lis { "${b.playbackState} ${b.playerError?.cause} ${b.currentMediaItem?.mediaId} ${b.currentPosition}" }}")
+        }
+        try {
+            lis { b.setMediaItem(MediaItem.Builder().setMediaId("mail|a@x.fr|1|0").build()); b.prepare(); b.play() }
+            jusqua("le mail 1 est lu") { b.isPlaying && b.currentPosition > 500 }
+            assertTrue(lis { b.duration } > 1500)
+            jusqua("le mail 2 suit tout seul") { b.isPlaying && b.currentMediaItem?.mediaId == "mail|a@x.fr|2|0" }
+        } finally { lis { b.release() }; r.boites = avant; CarService.courrier = null }
+    }
+}
