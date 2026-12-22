@@ -11,7 +11,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.TimeUnit
 
-/** Lecture réelle, avec la voix du téléphone et de faux mails. */
+/** Lecture réelle, avec la voix par défaut du téléphone et de faux mails. Sans voix installée : choisir FausseVoix. */
 @RunWith(AndroidJUnit4::class)
 class LectureTest {
     private val ins = InstrumentationRegistry.getInstrumentation()
