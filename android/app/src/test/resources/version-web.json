@@ -1,0 +1,182 @@
+[
+ {
+  "t": "Réunion mar. 3 févr. 2026 14:30 – 15:00 (CET)",
+  "a": false,
+  "v": "Réunion mardi 3 février 2026 14 heures 30 à 15 heures"
+ },
+ {
+  "t": "Réunion mar. 3 févr. 2026 14:30 – 15:00 (CET)",
+  "a": true,
+  "v": "Réunion mardi 3 février 2026 14 heures 30 à 15 heures"
+ },
+ {
+  "t": "Invitation: Point @ Mon Dec 1, 2025 10am - 11:30am (CET)",
+  "a": false,
+  "v": "Invitation: Point, lundi 1er décembre 2025 10 heures à 11 heures 30"
+ },
+ {
+  "t": "Invitation: Point @ Mon Dec 1, 2025 10am - 11:30am (CET)",
+  "a": true,
+  "v": "Invitation: Point, lundi 1er décembre 2025 10 heures à 11 heures 30"
+ },
+ {
+  "t": "Livraison le 2025-12-01 à 9h",
+  "a": false,
+  "v": "Livraison le 1er décembre 2025 à 9 heures"
+ },
+ {
+  "t": "Livraison le 2025-12-01 à 9h",
+  "a": true,
+  "v": "Livraison le 1er décembre 2025 à 9 heures"
+ },
+ {
+  "t": "rdv 03/02/26 à 14h30, code 45/67/2025",
+  "a": false,
+  "v": "rdv 3 février 2026 à 14 heures 30, code 45/67/2025"
+ },
+ {
+  "t": "rdv 03/02/26 à 14h30, code 45/67/2025",
+  "a": true,
+  "v": "rdv 3 février 2026 à 14 heures 30, code 45/67/2025"
+ },
+ {
+  "t": "Le 1er janvier à 1h",
+  "a": false,
+  "v": "Le 1er janvier à 1 heure"
+ },
+ {
+  "t": "Le 1er janvier à 1h",
+  "a": true,
+  "v": "Le 1er janvier à 1 heure"
+ },
+ {
+  "t": "jean.dupont@exemple.fr vous écrit https://a.b/c?d=1 http://x.y",
+  "a": false,
+  "v": "adresse e-mail vous écrit lien"
+ },
+ {
+  "t": "jean.dupont@exemple.fr vous écrit https://a.b/c?d=1 http://x.y",
+  "a": true,
+  "v": "vous écrit lien"
+ },
+ {
+  "t": "Bonjour,\n> cité\nMerci\nLe lun. 5 janv. 2026 à 10:12, Paul a écrit :\nblabla",
+  "a": false,
+  "v": "Bonjour, Merci"
+ },
+ {
+  "t": "Bonjour,\n> cité\nMerci\nLe lun. 5 janv. 2026 à 10:12, Paul a écrit :\nblabla",
+  "a": true,
+  "v": "Bonjour, Merci"
+ },
+ {
+  "t": "Salut\r\n\r\nÀ bientôt ()",
+  "a": false,
+  "v": "Salut À bientôt"
+ },
+ {
+  "t": "Salut\r\n\r\nÀ bientôt ()",
+  "a": true,
+  "v": "Salut À bientôt"
+ },
+ {
+  "t": "Facture du 12.11.2025, total 1 234,50 €",
+  "a": false,
+  "v": "Facture du 12 novembre 2025, total 1 234,50 €"
+ },
+ {
+  "t": "Facture du 12.11.2025, total 1 234,50 €",
+  "a": true,
+  "v": "Facture du 12 novembre 2025, total 1 234,50 €"
+ },
+ {
+  "t": "Match samedi 13 décembre à 20h45 · Stade",
+  "a": false,
+  "v": "Match samedi 13 décembre à 20 heures 45, Stade"
+ },
+ {
+  "t": "Match samedi 13 décembre à 20h45 · Stade",
+  "a": true,
+  "v": "Match samedi 13 décembre à 20 heures 45, Stade"
+ },
+ {
+  "t": "12am 12pm 7:05 PM",
+  "a": false,
+  "v": "0 heure 12 heures 19 heures 5"
+ },
+ {
+  "t": "12am 12pm 7:05 PM",
+  "a": true,
+  "v": "0 heure 12 heures 19 heures 5"
+ },
+ {
+  "t": "On Tue, Feb 3, 2026 at 9:00 AM Bob wrote:",
+  "a": false,
+  "v": "On mardi 3 février 2026 at 9 heures Bob wrote:"
+ },
+ {
+  "t": "On Tue, Feb 3, 2026 at 9:00 AM Bob wrote:",
+  "a": true,
+  "v": "On mardi 3 février 2026 at 9 heures Bob wrote:"
+ },
+ {
+  "t": "Rappel : 31 août, 15 août et 2 mai 2026",
+  "a": false,
+  "v": "Rappel : 31 août, 15 août et 2 mai 2026"
+ },
+ {
+  "t": "Rappel : 31 août, 15 août et 2 mai 2026",
+  "a": true,
+  "v": "Rappel : 31 août, 15 août et 2 mai 2026"
+ },
+ {
+  "t": "version 1.2.3 le 5-6-2025",
+  "a": false,
+  "v": "version 1.2.3 le 5 juin 2025"
+ },
+ {
+  "t": "version 1.2.3 le 5-6-2025",
+  "a": true,
+  "v": "version 1.2.3 le 5 juin 2025"
+ },
+ {
+  "t": "Dispo de 9h-10h ou 14h – 15h30 ?",
+  "a": false,
+  "v": "Dispo de 9 heures à 10 heures ou 14 heures à 15 heures 30 ?"
+ },
+ {
+  "t": "Dispo de 9h-10h ou 14h – 15h30 ?",
+  "a": true,
+  "v": "Dispo de 9 heures à 10 heures ou 14 heures à 15 heures 30 ?"
+ },
+ {
+  "t": "Entre 8h et 12h, étage 3, à 5 h du matin",
+  "a": false,
+  "v": "Entre 8 heures et 12 heures, étage 3, à 5 heures du matin"
+ },
+ {
+  "t": "Entre 8h et 12h, étage 3, à 5 h du matin",
+  "a": true,
+  "v": "Entre 8 heures et 12 heures, étage 3, à 5 heures du matin"
+ },
+ {
+  "t": "février 2026 et 29 FÉVRIER 2028",
+  "a": false,
+  "v": "février 2026 et 29 février 2028"
+ },
+ {
+  "t": "février 2026 et 29 FÉVRIER 2028",
+  "a": true,
+  "v": "février 2026 et 29 février 2028"
+ },
+ {
+  "t": " espace insécable à 18 h",
+  "a": false,
+  "v": "espace insécable à 18 heures"
+ },
+ {
+  "t": " espace insécable à 18 h",
+  "a": true,
+  "v": "espace insécable à 18 heures"
+ }
+]
