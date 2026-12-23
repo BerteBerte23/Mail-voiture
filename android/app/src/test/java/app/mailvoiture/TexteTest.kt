@@ -50,6 +50,9 @@ class TexteTest {
             repeat(n) { b.put(n.toByte()) }
             writeBytes(b.array())
         }
+        val muet = File.createTempFile("muet", ".wav")
+        Wav.assemble(listOf(wav(10)), muet, 2)
+        assertEquals(44 + 10 + 2 * 48000, muet.readBytes().size); assertEquals(0, muet.readBytes().last().toInt())
         val s = File.createTempFile("total", ".wav")
         Wav.assemble(listOf(wav(10), wav(6)), s)
         val o = s.readBytes()

@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     private lateinit var cle: EditText
     private lateinit var listeVoix: Spinner
     private lateinit var listeVitesse: Spinner
+    private lateinit var listeAttente: Spinner
     private var nomsVoix = listOf("")
     private val fond = Executors.newCachedThreadPool()
     private var futur: ListenableFuture<MediaController>? = null
@@ -136,6 +137,10 @@ class MainActivity : Activity() {
         bouton("Écouter un exemple") { exemple() }
 
         titre("Lecture")
+        note("Après chaque mail, temps laissé pour archiver, classer ou supprimer. Sans choix, le mail reste dans la boîte.")
+        listeAttente = pose(Spinner(this))
+        listeAttente.adapter = liste(ATTENTES.map { if (it == 0) "Enchaîner sans attendre" else "Attendre $it secondes" })
+        listeAttente.setSelection(ATTENTES.indexOf(reglages.attente).coerceAtLeast(0))
         bouton("▶ / ⏸  Lire sur ce téléphone") { lis() }
         note("Dans la voiture : ouvre « Mails auto » depuis l’écran Android Auto. Rien à toucher ici.")
 
@@ -158,6 +163,7 @@ class MainActivity : Activity() {
         reglages.cleGemini = cle.text.toString().trim()
         reglages.prenom = prenom.text.toString().trim()
         reglages.voix = nomsVoix.getOrElse(listeVoix.selectedItemPosition) { reglages.voix }
+        reglages.attente = ATTENTES.getOrElse(listeAttente.selectedItemPosition) { 10 }
         reglages.vitesse = VITESSES.getOrElse(listeVitesse.selectedItemPosition) { 1f }
     }
 
@@ -251,6 +257,7 @@ class MainActivity : Activity() {
     private companion object {
         const val CHOIX = 1
         const val ACCORD = 2
+        val ATTENTES = listOf(10, 0, 5, 15, 20, 30)
         val VITESSES = listOf(1f, 0.9f, 1.15f, 1.3f, 1.5f)
     }
 }

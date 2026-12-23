@@ -38,8 +38,9 @@ class Voix(ctx: Context, private val reglages: Reglages, nomDossier: String) {
             .sortedWith(compareBy({ it.locale.country != "FR" }, { it.isNetworkConnectionRequired }, { it.name }))
     }
 
-    fun fichier(texte: String): File {
-        val cle = MessageDigest.getInstance("SHA-256").digest("${reglages.voix}|${reglages.vitesse}|$texte".toByteArray())
+    /** [silence] : secondes ajoutées à la fin. */
+    fun fichier(texte: String, silence: Int = 0): File {
+        val cle = MessageDigest.getInstance("SHA-256").digest("${reglages.voix}|${reglages.vitesse}|$silence|$texte".toByteArray())
             .joinToString("") { "%02x".format(it) }
         val f = File(dossier, "$cle.wav")
         if (f.exists()) return f
@@ -51,7 +52,7 @@ class Voix(ctx: Context, private val reglages: Reglages, nomDossier: String) {
                 regle()
                 val parts = Texte.morceaux(texte, 1000).mapIndexed { k, t -> File(dossier, "$cle.$k.part").also { synthetise(t, it) } }
                 val tmp = File(dossier, "$cle.tmp")
-                Wav.assemble(parts, tmp)
+                Wav.assemble(parts, tmp, silence)
                 parts.forEach { it.delete() }
                 if (!tmp.renameTo(f)) throw IOException("Écriture audio impossible")
                 return f
@@ -104,11 +105,14 @@ object Wav {
     }
 
     /** Met bout à bout des fichiers WAV de même format. */
-    fun assemble(parts: List<File>, sortie: File) {
+    fun assemble(parts: List<File>, sortie: File, silence: Int = 0) {
         val sons = parts.map { lis(it) }
         if (sons.isEmpty() || sons.any { !it.fmt.contentEquals(sons[0].fmt) }) throw IOException("Formats audio différents")
-        val total = sons.sumOf { it.taille }.toInt()
         val fmt = sons[0].fmt
+        val f = ByteBuffer.wrap(fmt).order(ByteOrder.LITTLE_ENDIAN)
+        val bloc = f.getShort(12).coerceAtLeast(1)
+        val vide = f.getInt(8) * silence / bloc * bloc
+        val total = sons.sumOf { it.taille }.toInt() + vide
         val h = ByteBuffer.allocate(28 + fmt.size).order(ByteOrder.LITTLE_ENDIAN)
             .put("RIFF".toByteArray()).putInt(20 + fmt.size + total).put("WAVEfmt ".toByteArray()).putInt(fmt.size).put(fmt)
             .put("data".toByteArray()).putInt(total)
@@ -126,6 +130,8 @@ object Wav {
                     }
                 }
             }
+            // En 8 bits, le silence vaut 128 et non 0.
+            o.write(ByteArray(vide) { if (f.getShort(14).toInt() == 8) 128.toByte() else 0 })
         }
     }
 }

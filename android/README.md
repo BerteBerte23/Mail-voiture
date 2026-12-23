@@ -13,6 +13,12 @@ La version web (`index.html`) reste disponible pour dicter une réponse et class
 | `Voix.kt` | Fabrication de l'audio avec la voix du téléphone |
 | `MainActivity.kt` | Réglages sur le téléphone |
 
+## Dans la voiture
+
+Après chaque mail, l'application attend (10 secondes par défaut, réglable sur le téléphone) : archiver, corbeille, dossier ou laisser.
+Sans choix, le mail reste dans la boîte et le suivant démarre. L'onglet « Classer » propose les mêmes actions et les dossiers Gmail en grandes tuiles.
+La taille et la place des boutons du lecteur, comme l'affichage partagé avec le GPS, sont décidées par Android Auto.
+
 ## Installation
 
 1. **Google Cloud**, dans le même projet que la version web : Identifiants > Créer > ID client OAuth > **Android**.

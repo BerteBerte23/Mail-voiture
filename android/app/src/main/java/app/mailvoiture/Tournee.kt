@@ -27,6 +27,20 @@ class Tournee(
     fun archive(email: String, id: String) { courrier.archive(email, id); retire(email, id) }
     fun corbeille(email: String, id: String) { courrier.corbeille(email, id); retire(email, id) }
 
+    fun range(email: String, id: String, dossier: String) {
+        courrier.range(email, id, dossier)
+        reglages.recents = listOf(dossier) + reglages.recents
+        retire(email, id)
+    }
+
+    private val dossiers = ConcurrentHashMap<String, List<Dossier>>()
+
+    /** Dossiers Gmail, les derniers utilisés d'abord : moins à chercher en conduisant. */
+    fun dossiers(email: String): List<Dossier> {
+        val r = reglages.recents
+        return dossiers.getOrPut(email) { courrier.dossiers(email) }.sortedBy { d -> r.indexOf(d.id).let { if (it < 0) Int.MAX_VALUE else it } }
+    }
+
     private fun retire(email: String, id: String) = synchronized(verrou("liste $email")) {
         lots[email]?.let { l -> lots[email] = Lot(l.mails.filter { it.id != id }, l.quand) }
     }
