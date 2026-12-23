@@ -16,15 +16,21 @@ import java.util.concurrent.TimeUnit
 class LectureTest {
     private val ins = InstrumentationRegistry.getInstrumentation()
 
+    private fun lisTitre(b: MediaBrowser, k: Int) = b.getMediaItemAt(k).mediaMetadata.title.toString()
+
     @Test fun lesMailsSontLusLUnApresLAutre() {
         val ctx = ins.targetContext
         val r = Reglages(ctx)
         val avant = r.boites
+        val attente = r.attente
+        r.attente = 5
         r.boites = listOf(Boite("a@x.fr", "Pro", false))
         CarService.courrier = { object : Courrier {
             override fun nonLus(email: String) = listOf("1", "2").map { Mail(it, "Objet $it", "Objet $it", false, "Paul", "Bonjour, ceci est le mail $it.") }
             override fun archive(email: String, id: String) {}
             override fun corbeille(email: String, id: String) {}
+            override fun dossiers(email: String) = emptyList<Dossier>()
+            override fun range(email: String, id: String, dossier: String) {}
         } }
         val b = MediaBrowser.Builder(ctx, SessionToken(ctx, ComponentName(ctx, CarService::class.java)))
             .setApplicationLooper(ctx.mainLooper).buildAsync().get(60, TimeUnit.SECONDS)
@@ -38,7 +44,13 @@ class LectureTest {
             lis { b.setMediaItem(MediaItem.Builder().setMediaId("mail|a@x.fr|1|0").build()); b.prepare(); b.play() }
             jusqua("le mail 1 est lu") { b.isPlaying && b.currentPosition > 500 }
             assertTrue(lis { b.duration } > 1500)
+            jusqua("temps de décision") { b.mediaMetadata.title.toString().startsWith("Archiver") && b.mediaMetadata.artist == "Objet 1" }
+            assertTrue("la lecture continue", lis { b.isPlaying && b.currentMediaItem?.mediaId == "mail|a@x.fr|1|0" })
+            assertTrue(lis { b.mediaButtonPreferences.any { it.sessionCommand?.customAction == CarService.LAISSER } })
+            val t = System.currentTimeMillis()
             jusqua("le mail 2 suit tout seul") { b.isPlaying && b.currentMediaItem?.mediaId == "mail|a@x.fr|2|0" }
-        } finally { lis { b.release() }; r.boites = avant; CarService.courrier = null }
+            assertTrue("environ 5 secondes d’attente", System.currentTimeMillis() - t > 3000)
+            jusqua("titre normal") { b.mediaMetadata.title == "Objet 2" && lisTitre(b, 0) == "Objet 1" }
+        } finally { lis { b.release() }; r.boites = avant; r.attente = attente; CarService.courrier = null }
     }
 }

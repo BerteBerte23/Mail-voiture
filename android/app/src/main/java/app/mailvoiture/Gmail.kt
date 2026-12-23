@@ -49,7 +49,11 @@ interface Courrier {
     fun nonLus(email: String): List<Mail>
     fun archive(email: String, id: String)
     fun corbeille(email: String, id: String)
+    fun dossiers(email: String): List<Dossier>
+    fun range(email: String, id: String, dossier: String)
 }
+
+data class Dossier(val id: String, val nom: String)
 
 class Gmail(ctx: Context) : Courrier {
     private val client = Identity.getAuthorizationClient(ctx.applicationContext)
@@ -89,6 +93,17 @@ class Gmail(ctx: Context) : Courrier {
     }
 
     override fun corbeille(email: String, id: String) { api(email, "messages/$id/trash", "POST") }
+
+    override fun dossiers(email: String): List<Dossier> {
+        val a = api(email, "labels").optJSONArray("labels") ?: return emptyList()
+        return (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("type") == "user" }
+            .map { Dossier(it.getString("id"), it.getString("name")) }.sortedBy { it.nom.lowercase() }
+    }
+
+    override fun range(email: String, id: String, dossier: String) {
+        api(email, "messages/$id/modify", "POST", JSONObject()
+            .put("addLabelIds", JSONArray(listOf(dossier))).put("removeLabelIds", JSONArray(listOf("INBOX", "UNREAD"))))
+    }
 
     companion object {
         fun demande(email: String): AuthorizationRequest = AuthorizationRequest.builder()

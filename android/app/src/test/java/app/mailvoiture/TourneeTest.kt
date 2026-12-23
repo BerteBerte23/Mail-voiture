@@ -14,6 +14,8 @@ class FauxCourrier(vararg ids: String) : Courrier {
     override fun nonLus(email: String) = mails.toList()
     override fun archive(email: String, id: String) { if (panne) throw ErreurHttp(500, "panne"); actions += "archive $id"; mails.removeAll { it.id == id } }
     override fun corbeille(email: String, id: String) { actions += "corbeille $id"; mails.removeAll { it.id == id } }
+    override fun dossiers(email: String) = listOf(Dossier("L1", "Clients"), Dossier("L2", "Factures"))
+    override fun range(email: String, id: String, dossier: String) { if (panne) throw ErreurHttp(500, "panne"); actions += "$dossier $id"; mails.removeAll { it.id == id } }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -27,6 +29,13 @@ class TourneeTest {
         val s = t.texte("a@x.fr", "1", false)
         assertTrue(s, s.startsWith("Vous avez 2 mails non lus. Mail de Paul. Objet : Objet 1. Corps 1.")); assertTrue(s.endsWith("mail complet."))
         assertFalse(t.texte("a@x.fr", "1", true).contains("mail complet"))
+    }
+
+    @Test fun dernierDossierUtiliseEnTete() {
+        val t = Tournee(reglages(false), FauxCourrier("1", "2"))
+        assertEquals(listOf("Clients", "Factures"), t.dossiers("a@x.fr").map { it.nom })
+        t.range("a@x.fr", "1", "L2")
+        assertEquals(listOf("Factures", "Clients"), t.dossiers("a@x.fr").map { it.nom })
     }
 
     @Test fun unSeulAppelIaPourLeLot() {

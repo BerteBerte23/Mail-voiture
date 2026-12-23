@@ -27,5 +27,12 @@ class Reglages(ctx: Context) {
     var prenom get() = txt("fn"); set(v) = met("fn", v)
     var voix get() = txt("voix"); set(v) = met("voix", v)
     var vitesse get() = p.getFloat("vitesse", 1f); set(v) = p.edit().putFloat("vitesse", v).apply()
+    /** Secondes laissées après chaque mail pour choisir quoi en faire. */
+    var attente get() = p.getInt("attente", 10); set(v) = p.edit().putInt("attente", v).apply()
+
+    /** Derniers dossiers utilisés, le plus récent en tête. */
+    var recents: List<String>
+        get() = txt("recents").split(',').filter { it.isNotEmpty() }
+        set(v) = met("recents", v.distinct().take(20).joinToString(","))
     var derniere get() = txt("derniere"); set(v) = met("derniere", v)
 }

@@ -58,7 +58,7 @@ class CarServiceTest {
     @Test fun boitesPuisMails() {
         val racine = attends(b.getLibraryRoot(null)).value!!
         val l = attends(b.getChildren(racine.mediaId, 0, 100, null)).value!!
-        assertEquals(listOf("Pro", "Foot"), l.map { it.mediaMetadata.title.toString() })
+        assertEquals(listOf("Pro", "Foot", "Classer"), l.map { it.mediaMetadata.title.toString() })
         val m = attends(b.getChildren(l[0].mediaId, 0, Int.MAX_VALUE, null)).value!!
         assertEquals(listOf("Objet 1", "Objet 2", "Objet 3"), m.map { it.mediaMetadata.title.toString() })
         assertTrue(m.all { it.mediaMetadata.isPlayable == true })
@@ -86,6 +86,45 @@ class CarServiceTest {
         assertTrue(action(CarService.ARCHIVER) < 0)
         jusqua("annonce") { courant()!!.startsWith("info|Action impossible") }
         assertEquals(id(1), b.getMediaItemAt(0).mediaId)
+    }
+
+    private fun tuiles() = attends(b.getChildren(CarService.CLASSER, 0, 100, null)).value!!
+    private fun touche(titre: String) = b.setMediaItem(MediaItem.Builder().setMediaId(tuiles().first { it.mediaMetadata.title == titre }.mediaId).build())
+
+    @Test fun grandesTuiles() {
+        assertTrue(tuiles().single().mediaId.startsWith("info|"))
+        joue(2)
+        assertEquals(listOf("Archiver", "Corbeille", "Laisser", "Clients", "Factures"), tuiles().map { it.mediaMetadata.title.toString() })
+        assertTrue(tuiles().all { it.mediaMetadata.artist == "Objet 2" })
+    }
+
+    @Test fun rangerDansUnDossierPuisSuivant() {
+        joue(1); touche("Factures")
+        jusqua("mail 2") { courant() == id(2) }
+        assertEquals(listOf("L2 1"), courrier.actions.toList()); assertEquals(2, b.mediaItemCount)
+    }
+
+    @Test fun tuileLaisserGardeLeMail() {
+        joue(1); touche("Laisser"); jusqua("mail 2") { courant() == id(2) }
+        assertTrue(courrier.actions.isEmpty()); assertEquals(id(1), b.getMediaItemAt(0).mediaId)
+    }
+
+    @Test fun tuileEnPanneGardeLeMail() {
+        joue(1); courrier.panne = true; touche("Clients")
+        jusqua("annonce") { courant()!!.startsWith("info|Action impossible") }; assertEquals(id(1), b.getMediaItemAt(1).mediaId)
+    }
+
+    @Test fun boutonLaisser() {
+        joue(2); action(CarService.LAISSER); jusqua("mail 3") { courant() == id(3) }
+        action(CarService.LAISSER); jusqua("fin") { courant()!!.startsWith("info|C’était") }; assertTrue(courrier.actions.isEmpty())
+    }
+
+    @Test fun boutonDossierAttendLeChoix() {
+        joue(1); action(CarService.DOSSIER)
+        jusqua("consigne") { b.mediaMetadata.title.toString().contains("Classer") }
+        assertFalse(b.playWhenReady); assertEquals("Objet 1", b.mediaMetadata.artist)
+        touche("Clients"); jusqua("mail 2") { courant() == id(2) }
+        assertEquals("Objet 2", b.mediaMetadata.title); assertEquals(listOf("L1 1"), courrier.actions.toList())
     }
 
     @Test fun mailComplet() { joue(1); action(CarService.COMPLET); jusqua("complet") { courant() == "mail|a@x.fr|1|1" }; assertEquals(3, b.mediaItemCount) }
