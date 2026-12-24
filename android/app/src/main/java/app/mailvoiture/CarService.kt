@@ -228,23 +228,32 @@ class CarService : MediaLibraryService() {
         })
     }
 
-    private fun pistes(b: Boite, ageMax: Long = 30_000): List<MediaItem> = try {
-        tournee.mails(b.email, ageMax).map { piste(Piste.UnMail(b.email, it.id, false), it.subject, it.from, b.libelle) }
-            .ifEmpty { listOf(info("Aucun mail non lu dans ${b.libelle}.")) }
+    private fun pistes(b: Boite, source: String, ageMax: Long = 30_000): List<MediaItem> = try {
+        tournee.mails(source, ageMax).map { piste(Piste.UnMail(source, it.id, false), it.subject, it.from, b.libelle) }
+            .ifEmpty { listOf(info("Aucun mail ${if (Tournee.estLus(source)) "déjà lu" else "non lu"} dans ${b.libelle}.")) }
     } catch (e: IOException) { listOf(info(message(e))) }
+
+    /** Contenu affiché d'une boîte : le dossier « Déjà lus », puis les mails non lus. */
+    private fun contenu(b: Boite, source: String): List<MediaItem> =
+        (if (Tournee.estLus(source)) emptyList() else listOf(dossierLus(b))) + pistes(b, source)
+
+    private fun dossierLus(b: Boite) = dossier(BOITE + Tournee.dejaLus(b.email), "Déjà lus (${b.libelle})")
+
+    private fun boite(source: String) = reglages.boites.find { it.email == Tournee.compte(source) }
 
     private fun choisit(id: String, recherche: String?): MediaSession.MediaItemsWithStartPosition {
         val boites = reglages.boites
         val p = runCatching { Piste.lis(id) }.getOrNull()
         if (p is Piste.Info) return depuis(listOf(info(p.message)), 0)
-        val email = (p as? Piste.UnMail)?.email ?: id.removePrefix(BOITE)
-        val b = boites.find { it.email == email }
+        val demandee = (p as? Piste.UnMail)?.email ?: id.removePrefix(BOITE)
+        val connue = boite(demandee)
+        val b = connue
             ?: recherche?.takeIf { it.isNotBlank() }?.let { r -> boites.find { r.contains(it.libelle, true) } }
             ?: boites.find { it.email == reglages.derniere } ?: boites.firstOrNull()
             ?: return depuis(listOf(info(SANS_BOITE)), 0)
         reglages.derniere = b.email
         // Un mail choisi dans la liste doit être retrouvé même si elle a été chargée il y a un moment.
-        val l = pistes(b, if (p != null) Long.MAX_VALUE else 30_000)
+        val l = pistes(b, if (connue != null) demandee else b.email, if (p != null) Long.MAX_VALUE else 30_000)
         return depuis(l, l.indexOfFirst { it.mediaId == id }.coerceAtLeast(0))
     }
 
@@ -268,10 +277,11 @@ class CarService : MediaLibraryService() {
         }
 
         override fun onGetItem(s: MediaLibrarySession, c: MediaSession.ControllerInfo, id: String): ListenableFuture<LibraryResult<MediaItem>> = fond.submit(Callable {
-            val b = reglages.boites.find { BOITE + it.email == id }
+            val source = id.removePrefix(BOITE)
+            val b = if (id.startsWith(BOITE)) boite(source) else null
             when {
                 id == RACINE -> LibraryResult.ofItem(dossier(RACINE, "Mails auto"), null)
-                b != null -> LibraryResult.ofItem(dossier(id, b.libelle), null)
+                b != null -> LibraryResult.ofItem(if (Tournee.estLus(source)) dossierLus(b) else dossier(id, b.libelle), null)
                 id == CLASSER -> LibraryResult.ofItem(onglet(), null)
                 else -> choisit(id, null).mediaItems.find { it.mediaId == id }?.let { LibraryResult.ofItem(it, null) }
                     ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
@@ -287,7 +297,7 @@ class CarService : MediaLibraryService() {
                 parent == RACINE && boites.isEmpty() -> listOf(dossier(REGLER, "À configurer"))
                 parent == RACINE -> boites.map { dossier(BOITE + it.email, it.libelle) } + onglet()
                 parent == REGLER -> listOf(info(SANS_BOITE))
-                else -> boites.find { BOITE + it.email == parent }?.let { pistes(it) } ?: return@Callable LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+                else -> parent.removePrefix(BOITE).let { src -> boite(src)?.let { contenu(it, src) } } ?: return@Callable LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
             }
             LibraryResult.ofItemList(l.drop((page.toLong() * taille).coerceAtMost(l.size.toLong()).toInt()).take(taille), params)
             })

@@ -46,7 +46,8 @@ object Http {
 
 /** Accès Gmail. Appels bloquants : jamais depuis le fil principal. */
 interface Courrier {
-    fun nonLus(email: String): List<Mail>
+    /** Boîte de réception, non lus ou déjà lus, les plus récents d'abord. */
+    fun mails(email: String, lus: Boolean): List<Mail>
     fun archive(email: String, id: String)
     fun corbeille(email: String, id: String)
     fun dossiers(email: String): List<Dossier>
@@ -81,8 +82,8 @@ class Gmail(ctx: Context) : Courrier {
 
     fun adresse(email: String): String = api(email, "profile").getString("emailAddress")
 
-    override fun nonLus(email: String): List<Mail> {
-        val ids = api(email, "messages?q=in%3Ainbox%20is%3Aunread&maxResults=15").optJSONArray("messages") ?: return emptyList()
+    override fun mails(email: String, lus: Boolean): List<Mail> {
+        val ids = api(email, "messages?q=in%3Ainbox%20is%3A${if (lus) "read" else "unread"}&maxResults=${if (lus) 25 else 15}").optJSONArray("messages") ?: return emptyList()
         return (0 until ids.length()).toList().parallelStream()
             .map { Texte.lisMail(api(email, "messages/" + ids.getJSONObject(it).getString("id") + "?format=full")) }
             .toArray().map { it as Mail }
