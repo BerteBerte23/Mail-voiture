@@ -59,7 +59,9 @@ class CarServiceTest {
         val racine = attends(b.getLibraryRoot(null)).value!!
         val l = attends(b.getChildren(racine.mediaId, 0, 100, null)).value!!
         assertEquals(listOf("Pro", "Foot", "Classer"), l.map { it.mediaMetadata.title.toString() })
-        val m = attends(b.getChildren(l[0].mediaId, 0, Int.MAX_VALUE, null)).value!!
+        val tout = attends(b.getChildren(l[0].mediaId, 0, Int.MAX_VALUE, null)).value!!
+        assertEquals("Déjà lus (Pro)", tout[0].mediaMetadata.title); assertEquals(true, tout[0].mediaMetadata.isBrowsable)
+        val m = tout.drop(1)
         assertEquals(listOf("Objet 1", "Objet 2", "Objet 3"), m.map { it.mediaMetadata.title.toString() })
         assertTrue(m.all { it.mediaMetadata.isPlayable == true })
         assertEquals(0, attends(b.getChildren(l[0].mediaId, 1, 100, null)).value!!.size)
@@ -72,11 +74,11 @@ class CarServiceTest {
         assertEquals(SessionResult.RESULT_SUCCESS, action(CarService.ARCHIVER))
         assertEquals(androidx.media3.session.SessionError.INFO_CANCELLED, action(CarService.ARCHIVER))
         jusqua("mail 2") { courant() == id(2) }
-        assertEquals(listOf("archive 1"), courrier.actions.toList())
+        assertEquals(listOf("archive a@x.fr 1"), courrier.actions.toList())
         SystemClock.setCurrentTimeMillis(SystemClock.uptimeMillis() + 5000); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
         assertEquals(SessionResult.RESULT_SUCCESS, action(CarService.CORBEILLE))
         jusqua("mail 3") { courant() == id(3) }
-        assertEquals(listOf("archive 1", "corbeille 2"), courrier.actions.toList())
+        assertEquals(listOf("archive a@x.fr 1", "corbeille 2"), courrier.actions.toList())
     }
 
     @Test fun dernierMailAnnonce() { joue(3); action(CarService.ARCHIVER); jusqua("annonce") { courant()!!.startsWith("info|C’était le dernier") } }
@@ -90,6 +92,21 @@ class CarServiceTest {
 
     private fun tuiles() = attends(b.getChildren(CarService.CLASSER, 0, 100, null)).value!!
     private fun touche(titre: String) = b.setMediaItem(MediaItem.Builder().setMediaId(tuiles().first { it.mediaMetadata.title == titre }.mediaId).build())
+
+    @Test fun dejaLusEcouteEtArchive() {
+        val dossier = BOITE_LUS
+        val l = attends(b.getChildren(dossier, 0, 100, null)).value!!
+        assertEquals(listOf("Vieux 7", "Vieux 8"), l.map { it.mediaMetadata.title.toString() })
+        b.setMediaItem(MediaItem.Builder().setMediaId(l[0].mediaId).build())
+        jusqua("mail 7") { b.mediaItemCount == 2 && courant() == l[0].mediaId }
+        assertEquals("Vieux 7", tuiles()[0].mediaMetadata.artist)
+        action(CarService.ARCHIVER); jusqua("mail 8") { courant() == l[1].mediaId }
+        assertEquals(listOf("archive a@x.fr 7"), courrier.actions.toList())
+        assertEquals(1, attends(b.getChildren(dossier, 0, 100, null)).value!!.size)
+        assertEquals("Déjà lus (Pro)", attends(b.getItem(dossier)).value!!.mediaMetadata.title)
+    }
+
+    private val BOITE_LUS = CarService.BOITE + Tournee.dejaLus("a@x.fr")
 
     @Test fun grandesTuiles() {
         assertTrue(tuiles().single().mediaId.startsWith("info|"))

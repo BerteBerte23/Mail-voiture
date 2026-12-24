@@ -26,7 +26,7 @@ class LectureTest {
         r.attente = 5
         r.boites = listOf(Boite("a@x.fr", "Pro", false))
         CarService.courrier = { object : Courrier {
-            override fun nonLus(email: String) = listOf("1", "2").map { Mail(it, "Objet $it", "Objet $it", false, "Paul", "Bonjour, ceci est le mail $it.") }
+            override fun mails(email: String, lus: Boolean) = listOf("1", "2").map { Mail(it, "Objet $it", "Objet $it", false, "Paul", "Bonjour, ceci est le mail $it.") }
             override fun archive(email: String, id: String) {}
             override fun corbeille(email: String, id: String) {}
             override fun dossiers(email: String) = emptyList<Dossier>()

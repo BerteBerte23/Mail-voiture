@@ -19,6 +19,8 @@ Après chaque mail, l'application attend (10 secondes par défaut, réglable sur
 Sans choix, le mail reste dans la boîte et le suivant démarre. L'onglet « Classer » propose les mêmes actions et les dossiers Gmail en grandes tuiles.
 La taille et la place des boutons du lecteur, comme l'affichage partagé avec le GPS, sont décidées par Android Auto.
 
+Le dossier « Déjà lus », en haut de chaque boîte, contient les 25 derniers mails lus encore dans la boîte de réception.
+
 ## Installation
 
 1. **Google Cloud**, dans le même projet que la version web : Identifiants > Créer > ID client OAuth > **Android**.
